@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-beta.7-dev
+## 0.1.0-beta.7
 
 - The 3D house shows no lights until the admin chooses them. Open **Lights in 3D** below the house, tick the lights that you want to see, and drag them to their place. Lights that you moved before stay.
 
