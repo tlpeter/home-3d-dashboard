@@ -6,11 +6,13 @@ from homeassistant.components.sensor import SensorEntity
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
 
-ENERGY, POWER = ("energy", "kWh", "total_increasing"), ("power", "W", "measurement")
+# The meters have no state class. Else Home Assistant adds its own history every
+# five minutes, and that does not fit the history that the tests put in.
+ENERGY, POWER = ("energy", "kWh", None), ("power", "W", "measurement")
 SENSORS = {
     "Test meter": {
         "energy import": (5000, *ENERGY), "energy export": (0, *ENERGY), "power": (1500, *POWER), "power phase 1": (700, *POWER),
-        "gas": (800, "gas", "m³", "total_increasing"), "price": (0.25, None, "EUR/kWh", None), "cost": (100, "monetary", "EUR", "total"),
+        "gas": (800, "gas", "m³", None), "price": (0.25, None, "EUR/kWh", None), "cost": (100, "monetary", "EUR", None),
     },
     "Water heater": {"energy": (900, *ENERGY), "power": (1200, *POWER)},
     "Fridge plug": {"energy": (300, *ENERGY), "power": (0.08, "power", "kW", "measurement")},
