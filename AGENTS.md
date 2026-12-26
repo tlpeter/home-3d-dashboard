@@ -73,6 +73,7 @@ These rules matter most: a mistake here gives someone access they should not hav
 
 - Tests run in GitHub Actions on every push. Do not report success before they are green.
 - `tests/test_core.py` and `tests/test_browser.py` start a real Home Assistant with demo devices, an admin and a normal user. To run them: install `requirements-test.txt` in a Python 3.14 environment, then `python -m pytest tests`. For the calculations: `npm test`.
+- `tests/proof` shows if permissions hold, with a real restricted login. Run it for every new version of Home Assistant, and add every new way around the rules to it.
 - `python tools/screenshots.py` makes screenshots on tablet and phone size.
 - Every permission rule gets two tests: what is allowed works, and what is not allowed is refused.
 - Permissions are also tested against a real Home Assistant Core, not only a fake one.

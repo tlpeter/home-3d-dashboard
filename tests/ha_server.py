@@ -29,6 +29,7 @@ class Server:
     def __init__(self, folder: Path) -> None:
         self.folder = folder
         self.tokens: dict[str, dict] = {}
+        self.extra = ""  # more lines for configuration.yaml
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             self.port = sock.getsockname()[1]
@@ -36,19 +37,36 @@ class Server:
 
     async def start(self) -> None:
         (self.folder / "configuration.yaml").write_text(
-            f"http:\n  server_host: 127.0.0.1\n  server_port: {self.port}\ndemo:\nfrontend:\nconfig:\nsearch:\n"
+            f"http:\n  server_host: 127.0.0.1\n  server_port: {self.port}\ndemo:\nfrontend:\nconfig:\nsearch:\n{self.extra}"
         )
-        shutil.copytree(ROOT / "custom_components", self.folder / "custom_components")
-        self.log = open(self.folder / "output.txt", "w")  # noqa: ASYNC230, SIM115
-        self.process = subprocess.Popen(  # noqa: ASYNC220
-            [sys.executable, "-m", "homeassistant", "--config", str(self.folder)], stdout=self.log, stderr=self.log
-        )
+        shutil.copytree(ROOT / "custom_components", self.folder / "custom_components", dirs_exist_ok=True)
+        self._run()
         try:
             await self._prepare()
         except BaseException:
             self.stop()
             print((self.folder / "output.txt").read_text()[:20000])  # the first error is what matters
             raise
+
+    def _run(self) -> None:
+        self.log = open(self.folder / "output.txt", "a")  # noqa: ASYNC230, SIM115
+        self.process = subprocess.Popen(  # noqa: ASYNC220
+            [sys.executable, "-m", "homeassistant", "--config", str(self.folder)], stdout=self.log, stderr=self.log, cwd=self.folder
+        )
+
+    async def again(self) -> None:
+        """Start once more with the same folder, and log in again."""
+        self._run()
+        async with aiohttp.ClientSession() as http:
+            for _ in range(120):
+                try:
+                    async with http.get(f"{self.url}/api/config", headers=self.header("admin")) as answer:
+                        if answer.status == 200 and (await answer.json())["state"] == "RUNNING":
+                            return
+                except aiohttp.ClientError:
+                    pass
+                await asyncio.sleep(1)
+        raise RuntimeError("Home Assistant does not start again")
 
     def stop(self) -> None:
         self.process.terminate()

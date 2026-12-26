@@ -64,7 +64,7 @@ Hiding a button is not security: someone could still reach the device in another
 - Home Assistant does not restrict the owner and admins, so a restricted person must be a normal user.
 - History, search, cameras, voice and scripts can each be a way around the rules. Every one of them must be tested before this is used for real.
 
-This is a plan, not a proven feature. Until the proof in phase 0 has passed, do not rely on it to keep anyone out.
+This works on a test server, where 73 ways around it were tried ([result](tests/proof/README.md)). It is not part of the dashboard yet. Until phase 0 has also passed in a real home, do not rely on it to keep anyone out.
 
 ## Structure
 
@@ -82,7 +82,7 @@ Your house file, photos and camera positions stay in your own Home Assistant and
 
 | Phase | Goal | Status |
 | --- | --- | --- |
-| 0 | Proof of the permissions: one test user, one lamp, after a backup | Next, needed before phase 3 |
+| 0 | Proof of the permissions: one test user, one lamp, after a backup | Works on a test server ([result](tests/proof/README.md)); still to do in a real home |
 | 1 | Clickable design | Done |
 | 2 | Base: integration, panel and 3D house | Done, in beta |
 | 3 | Staff page | Open |
