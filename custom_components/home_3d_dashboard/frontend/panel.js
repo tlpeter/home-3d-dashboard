@@ -40,6 +40,7 @@ class Home3DDashboardPanel extends HTMLElement {
     root.addEventListener("input", e => { if (e.target.type === "search" && "energy" in e.target.dataset) { this.energy.search(e.target.value); return; } if (e.target.type === "search") { this.edit.text = e.target.value; this.fillChoices(); return; } if (e.target.type === "range") { this.sliding = true; this.paint(e.target); } });
     root.addEventListener("change", e => {
       if (e.target.type === "checkbox" && "energy" in e.target.dataset) { this.energy.check(e.target.dataset.id, e.target.checked); return; }
+      if (e.target.type === "checkbox" && "light" in e.target.dataset) { const { id, room } = e.target.dataset; this.showLight(id, room, e.target.checked); return; }
       if (e.target.type === "checkbox") { const { id } = e.target.dataset, { chosen } = this.edit; this.edit.chosen = e.target.checked ? [...chosen, id] : chosen.filter(x => x !== id); return; }
       if (e.target.type === "file") { this.importHouse(e.target.files[0]); e.target.value = ""; return; }
       if (e.target.type === "range") this.slide(e.target); });
@@ -143,7 +144,7 @@ class Home3DDashboardPanel extends HTMLElement {
         ${this.noPhoto && me.admin ? `<p class="note">${t("The photo of the ground was not found: {name}. Put it next to the house file.", { name: esc(house.ground.image) })}</p>` : ""}
         ${this.page === "house" ? `<div class="movebar"></div><div class="house"><div class="stage"><canvas aria-label="${t("3D view of the house. Drag to turn.")}"></canvas><div class="labels"></div><div class="lights"></div><div class="eyes"></div>
           ${pages.energy ? `<button class="pill usage" data-do="usage" aria-pressed="${Boolean(this.usage)}">${svg("energy")}${t("Usage")}</button>` : ""}<div class="turn"><button class="round" data-do="turn" data-id="-45" aria-label="${t("Turn left")}">${svg("left")}</button><button class="round" data-do="turn" data-id="45" aria-label="${t("Turn right")}">${svg("right")}</button></div></div>
-          <section class="side" aria-label="${t("Room")}"></section></div><div class="row soft small"><span>${esc(house.credit)}</span>${me.admin ? `<span class="chips"><button class="link" data-do="move">${t("Move lights")}</button>${source === "own" ? this.importButton("link") : ""}</span>` : ""}</div>` : this.page ? `<div class="group ${{ rooms: "rooms", staff: "staff", energy: "energy" }[this.page] || "kinds"}"></div>` : ""}
+          <section class="side" aria-label="${t("Room")}"></section></div><div class="row soft small"><span>${esc(house.credit)}</span>${me.admin ? `<span class="chips"><button class="pill" data-do="move">${t("Lights in 3D")}</button>${source === "own" ? this.importButton("link") : ""}</span>` : ""}</div>` : this.page ? `<div class="group ${{ rooms: "rooms", staff: "staff", energy: "energy" }[this.page] || "kinds"}"></div>` : ""}
       </main></div>`;
     this.update();
     if (this.page === "house") this.start3d(); else if (this.page === "staff") this.staff.load(); else if (this.page === "energy") this.energy.load();
@@ -282,11 +283,26 @@ class Home3DDashboardPanel extends HTMLElement {
 
   choose(id, room) { Object.assign(this.moving, { id, room, error: null }); this.update(); this.view3d?.ask(); }
 
+  /* The bar always has the same buttons and height, or the house would jump away under your finger. */
   moveHtml3d() {
     const { t, moving } = this; if (!moving) return "";
     const s = moving.id && this._hass.states[moving.id], own = moving.id && this.data.lights[moving.room]?.[moving.id];
-    return `<div class="note"><div class="row"><span>${moving.error ? `<b role="alert">${esc(moving.error)}</b>` : s ? `<b class="name">${name(s)}</b><br>${t(own ? "This place is saved." : "The dashboard chose this place.")}` : t("Drag a light to its place in its room. It is saved right away.")}</span>
-      <span class="chips wrap">${own ? `<button class="pill" data-do="auto-place" data-key="auto-place">${t("Automatic place")}</button>` : ""}<button class="pill" data-do="undo-place" data-key="undo-place" ${moving.undo.length ? "" : "disabled"}>${t("Undo")}</button><button class="pill main" data-do="stop-move" data-key="stop-move">${t("Done")}</button></span></div></div>`;
+    return `<div class="note"><div class="row"><span>${moving.error ? `<b role="alert">${esc(moving.error)}</b>` : s ? `<b class="name">${name(s)}</b><br>${t(own ? "This place is saved." : "The dashboard chose this place.")}` : t("Choose which lights you see here, and drag them to their place. It is saved right away.")}</span>
+      <span class="chips wrap"><button class="pill" data-do="hide-light" data-key="hide-light" ${s ? "" : "disabled"}>${t("Hide")}</button><button class="pill" data-do="auto-place" data-key="auto-place" ${own ? "" : "disabled"}>${t("Automatic place")}</button><button class="pill" data-do="undo-place" data-key="undo-place" ${moving.undo.length ? "" : "disabled"}>${t("Undo")}</button><button class="pill main" data-do="stop-move" data-key="stop-move">${t("Done")}</button></span></div></div>`;
+  }
+
+  /* All lights of this floor, to choose from. */
+  chooseLightsHtml() {
+    const { t } = this, { states } = this._hass, where = this.floor === "all" ? OUTSIDE : this.floor;
+    const rooms = this.open().filter(r => r.floor === where).map(r => [r, this.ids(r.id).filter(id => id.startsWith("light.") && states[id])]).filter(([, ids]) => ids.length);
+    return `<div class="title"><h2>${t("Lights in 3D")}</h2></div>${rooms.map(([r, ids]) => `<div class="card"><h3>${esc(r.name)}</h3><div>${ids.map(id => `<label class="choice"><input type="checkbox" data-light data-id="${esc(id)}" data-room="${esc(r.id)}" data-key="light ${esc(r.id)} ${esc(id)}" ${id in (this.data.lights[r.id] || {}) ? "checked" : ""}><span class="name">${name(states[id])}</span></label>`).join("")}</div></div>`).join("") || `<div class="card"><p class="soft">${t("There are no lights here. Choose another floor.")}</p></div>`}`;
+  }
+
+  /* undefined: not shown, null: shown in an automatic place. */
+  async showLight(id, room, on) {
+    if (on) Object.assign(this.moving, { id, room }); else if (this.moving.id === id) this.moving.id = null;
+    await this.place(id, room, on ? null : undefined);
+    this.seen = {}; this.update(); // also puts the tick back when it was not saved
   }
 
   dragLight(e) {
@@ -323,9 +339,9 @@ class Home3DDashboardPanel extends HTMLElement {
   }
 
   async place(id, room, at, undoing = false) {
-    const { moving, data } = this, before = data.lights[room]?.[id] || null;
+    const { moving, data } = this, before = data.lights[room]?.[id];
     try {
-      const { lights } = await this._hass.callWS({ type: "home_3d_dashboard/set_light", room, entity: id, place: at });
+      const { lights } = await this._hass.callWS({ type: "home_3d_dashboard/set_light", room, entity: id, ...(at === undefined ? { shown: false } : { place: at }) });
       data.lights = { ...data.lights, [room]: lights }; if (moving && !undoing) moving.undo.push([id, room, before]);
       if (moving) moving.error = null;
     } catch { if (moving) moving.error = this.t("The place could not be saved."); }
@@ -335,7 +351,7 @@ class Home3DDashboardPanel extends HTMLElement {
 
   async undoPlace() {
     const last = this.moving.undo.pop(); if (!last) return;
-    const [id, room, at] = last; this.floorOf(room); this.choose(id, room); await this.place(id, room, at, true);
+    const [id, room, at] = last; this.floorOf(room); this.choose(at === undefined ? null : id, room); await this.place(id, room, at, true);
   }
   floorOf(room) { const { floor } = this.find(room); if (this.floor !== floor) { const { moving } = this; this.show(floor); this.moving = moving; } }
 
@@ -351,7 +367,7 @@ class Home3DDashboardPanel extends HTMLElement {
     const side = this.shadowRoot.querySelector(".side"), list = this.shadowRoot.querySelector(".rooms"), kinds = this.shadowRoot.querySelector(".kinds"), staff = this.shadowRoot.querySelector(".staff");
     if (staff) this.fill(staff, this.staff.html());
     if (!this.energy.pick) this.draw();
-    if (side && !this.sliding && !this.edit) this.fill(side, this.eye ? this.eyeHtml(house.cameras.find(c => c.id === this.eye), states) : this.room ? this.roomHtml(this.find(this.room), states) : `<div class="card"><h3>${this.t("No rooms are open for you yet.")}</h3></div>`);
+    if (side && !this.sliding && !this.edit) this.fill(side, this.moving ? this.chooseLightsHtml() : this.eye ? this.eyeHtml(house.cameras.find(c => c.id === this.eye), states) : this.room ? this.roomHtml(this.find(this.room), states) : `<div class="card"><h3>${this.t("No rooms are open for you yet.")}</h3></div>`);
     if (list && !this.sliding) this.fill(list, this.alone ? `<button class="pill choose" data-do="alone" data-key="alone">${this.t("Back")}</button><div class="group alone">${this.roomHtml(this.find(this.alone), states)}</div>` : this.roomsHtml(looks, states));
     if (kinds && !this.sliding) this.fill(kinds, this.kindsHtml(states));
   }
@@ -565,6 +581,7 @@ class Home3DDashboardPanel extends HTMLElement {
       case "move": this.startMoving(); break;
       case "stop-move": this.stopMoving(); break;
       case "undo-place": this.undoPlace(); break;
+      case "hide-light": this.showLight(this.moving.id, this.moving.room, false); break;
       case "auto-place": this.place(this.moving.id, this.moving.room, null); break;
       case "edit": this.startEdit(); break;
       case "save": this.saveEdit(this.edit.chosen); break;

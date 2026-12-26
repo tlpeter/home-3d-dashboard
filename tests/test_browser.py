@@ -37,6 +37,8 @@ def server(tmp_path_factory, loop):
         await server.add_dashboard()
         async with server.socket("admin") as ws:
             await energy_demo.fill(ws)
+            for entity in ("light.bed_light", "light.ceiling_lights", "light.kitchen_lights"):
+                await ws.call("home_3d_dashboard/set_light", room="living", entity=entity, place=None)
 
     loop.run_until_complete(start())
     yield server
@@ -245,6 +247,32 @@ def test_lights_in_3d_can_be_switched(run, state):
     run(test)
 
 
+def test_only_chosen_lights_are_shown(run):
+    async def test(page):
+        await ground_floor(page)
+        study = page.locator(".light[data-id='light.entrance_color_white_lights']")
+        assert await page.locator(".light").count() == 3  # the light of the study is not chosen
+        await page.get_by_role("button", name="Lights in 3D").click()
+        choice = page.get_by_role("checkbox", name="Entrance Color + White Lights")
+        assert await choice.is_checked() is False
+        await choice.check()
+        await study.wait_for()
+        await page.reload()
+        await ground_floor(page)
+        await study.wait_for()
+        await page.get_by_role("button", name="Lights in 3D").click()
+        await study.click()
+        await page.get_by_role("button", name="Hide").click()
+        await study.wait_for(state="detached")
+        assert await choice.is_checked() is False
+        await page.get_by_role("button", name="Undo").click()
+        await study.wait_for()
+        await choice.uncheck()
+        await study.wait_for(state="detached")
+
+    run(test)
+
+
 @pytest.mark.parametrize("touch", [False, True])
 def test_move_a_light(run, server, touch):
     async def test(page):
@@ -253,7 +281,7 @@ def test_move_a_light(run, server, touch):
         await page.locator(".side h2").wait_for()
         await page.locator("canvas").wait_for()
         await page.wait_for_timeout(1500)
-        await page.get_by_role("button", name="Move lights").click()
+        await page.get_by_role("button", name="Lights in 3D").click()
         light = page.locator(".light[data-id='light.bed_light']")
         await light.wait_for()
         await page.wait_for_timeout(1000)
@@ -343,7 +371,7 @@ def test_restricted_person_only_gets_what_is_open(run, state, give):
         assert await page.locator(".side", has_text="Ceiling Lights").count() == 1
         assert await page.get_by_role("switch", name="Ceiling Lights").count() == 0
         assert await page.get_by_text("Kitchen").count() == 0
-        assert await page.get_by_text("Move lights").count() == 0
+        assert await page.get_by_text("Lights in 3D").count() == 0
         # A closed room has no name, and cannot be chosen.
         await page.get_by_role("button", name="Ground floor").click()
         await page.locator(".label[data-id=garage]").wait_for()

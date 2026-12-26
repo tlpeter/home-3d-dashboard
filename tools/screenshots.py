@@ -30,6 +30,8 @@ async def main() -> None:
             await server.add_dashboard()
             async with server.socket("admin") as ws:
                 await energy_demo.fill(ws)
+                for entity in ("light.bed_light", "light.ceiling_lights"):
+                    await ws.call("home_3d_dashboard/set_light", room="living", entity=entity, place=None)
             async with async_playwright() as pw:
                 browser = await pw.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
                 for size, (width, height) in SIZES.items():

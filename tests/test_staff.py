@@ -347,6 +347,10 @@ def test_places_of_lights(run):
         await h.server.again()
         assert (await h.ask("admin", HOUSE))["lights"] == {"living": {BED: [1, -5], "light.other_name": [2, -5.5]}}
         await h.ask("admin", LIGHT, room="living", entity=BED, place=None)
+        assert (await h.ask("admin", HOUSE))["lights"] == {"living": {BED: None, "light.other_name": [2, -5.5]}}
+        # Hide it.
+        assert await h.refused("admin", LIGHT, room="living", entity=BED, shown="no") == "invalid_format"
+        await h.ask("admin", LIGHT, room="living", entity=BED, shown=False)
         assert (await h.ask("admin", HOUSE))["lights"] == {"living": {"light.other_name": [2, -5.5]}}
         # A broken file is the same as no file.
         (h.server.folder / "home_3d_dashboard" / "lights.json").write_text('{"rooms": {"living": {"light.a": [1], "x": [1, 2]}, "hall": 3}}')

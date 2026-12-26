@@ -73,7 +73,7 @@ async def ws_set_devices(
 
 
 @websocket_api.websocket_command(
-    {"type": f"{DOMAIN}/set_light", "room": object, "entity": object, "place": object}
+    {"type": f"{DOMAIN}/set_light", "room": object, "entity": object, "place": object, "shown": object}
 )
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -82,12 +82,13 @@ async def ws_set_light(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Remember where a light is in the 3D house. `place` null: the dashboard chooses."""
+    """Show a light in the 3D house. `place` null: the dashboard chooses. `shown` false: hide it."""
     if not hass.config_entries.async_loaded_entries(DOMAIN):
         connection.send_error(msg["id"], "not_loaded", "The integration is off.")
         return
     room, entity, place = msg.get("room"), msg.get("entity"), msg.get("place")
-    if "place" not in msg or (place is not None and not is_place(place)):
+    shown = msg.get("shown", True)
+    if not isinstance(shown, bool) or (shown and "place" not in msg) or (place is not None and not is_place(place)):
         connection.send_error(msg["id"], "invalid_format", "This is not a place.")
         return
     folder = Path(hass.config.path(HOUSE_FOLDER))
@@ -106,7 +107,7 @@ async def ws_set_light(
             places = await hass.async_add_executor_job(load_places, folder)
             lights = places.setdefault(room, {})
             lights.pop(entity, None)
-            if place is not None:
+            if shown:
                 lights[entity] = place
             await hass.async_add_executor_job(save_places, folder, places)
         except HouseError as err:

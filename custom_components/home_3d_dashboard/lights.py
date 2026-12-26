@@ -1,6 +1,7 @@
-"""Where the lights are in the 3D house, when the admin moved them.
+"""The lights that the admin chose to see in the 3D house, and their places.
 
-A light without a place here gets one from the panel. This file does not use
+A light that is not here is not shown. A light with None as its place gets one
+from the panel. This file does not use
 Home Assistant.
 """
 
@@ -16,7 +17,7 @@ from .upload import write_file
 
 LIGHTS_FILE = "lights.json"
 FARTHEST = 1000  # metres
-Places = dict[str, dict[str, list[float]]]
+Places = dict[str, dict[str, list[float] | None]]
 
 
 def is_place(value: Any) -> bool:
@@ -29,7 +30,7 @@ def is_place(value: Any) -> bool:
 
 
 def load_places(folder: Path) -> Places:
-    """Read the places: room, light, [x, y]. A part that is not right is left out."""
+    """Read the lights: room, light, [x, y] or None. A part that is not right is left out."""
     try:
         data = json.loads((folder / LIGHTS_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
@@ -38,7 +39,7 @@ def load_places(folder: Path) -> Places:
     if not isinstance(rooms, dict):
         return {}
     return {
-        room: {light: place for light, place in lights.items() if ENTITY.match(light) and is_place(place)}
+        room: {light: place for light, place in lights.items() if ENTITY.match(light) and (place is None or is_place(place))}
         for room, lights in rooms.items()
         if isinstance(lights, dict)
     }

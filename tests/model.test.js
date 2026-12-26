@@ -138,10 +138,11 @@ test("a saved place counts, unless it is no longer in the room", () => {
   const house = { lamps: [{ room: "yard", x: 9, y: 9 }], rooms: [{ id: "l", floor: "g", points: ell }, { id: "yard", floor: "outside", position: [20, 0] }, { id: "closed_2", floor: "g", points: ell, locked: true }] };
   const entities = { l: ["light.a", "light.b", "switch.c"], yard: ["light.post", "light.other"], closed_2: ["light.z"] };
   const places = saved => Object.fromEntries(lightPlaces(house, entities, saved).map(p => [p.id, p]));
-  const found = places({ l: { "light.a": [1, 5], "light.b": [5, 5] }, yard: { "light.gone": [0, 0] } });
+  const found = places({ l: { "light.a": [1, 5], "light.b": [5, 5] }, yard: { "light.gone": [0, 0], "light.post": null, "light.other": null } });
   assert.deepEqual(Object.keys(found), ["light.a", "light.b", "light.post", "light.other"]);
   assert.deepEqual([found["light.a"].x, found["light.a"].y, found["light.a"].own], [1, 5, true]);
   assert.equal(found["light.b"].own, false);
+  assert.deepEqual(places({}), {}); // nothing is shown until the admin chooses it
   assert.ok(inside(ell, found["light.b"].x, found["light.b"].y));
   assert.deepEqual([found["light.post"].x, found["light.post"].y], [9, 9]); // the lamp post of the house file
 });

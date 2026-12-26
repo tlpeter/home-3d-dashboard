@@ -7,7 +7,7 @@ A Home Assistant dashboard with a 3D model of your home, and a **Staff page** wh
 ## What works now
 
 - **3D house**: turn it, choose a floor and tap a room.
-- **Lights in the 3D house**: every light is a point in its room that shines when it is on. Tap it to switch it. An admin can drag it to its place with **Move lights**; the place is remembered for everyone. The house from the outside only shows the lights outside.
+- **Lights in the 3D house**: an admin chooses which lights are a point in their room, with **Lights in 3D** below the house. No lights are shown before that. A point shines when the light is on; tap it to switch it. Drag it to its place; the place is remembered for everyone. The house from the outside only shows the lights outside.
 - **Rooms**: the same rooms without 3D, for a device that cannot show it.
 - **Energy**: what the house uses now and what that costs, the price per hour, today and this month, the biggest users and your car charger. It uses the energy settings of Home Assistant (**Settings → Dashboards → Energy**). What you do not have, such as solar panels, is not shown. This page only shows; it controls nothing.
 - **Usage** in the 3D house: a button that colours every room by the power it uses now, from green to red. It only knows devices that are measured and are in a room.

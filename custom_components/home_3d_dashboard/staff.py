@@ -182,8 +182,8 @@ class Staff:
         entities = {room: apply_choice(found, choices.get(room)) for room, found in standard.items()}
         return source, house, entities, [room for room in standard if room in choices]
 
-    async def lights(self) -> dict[str, dict[str, list[float]]]:
-        """Where the admin put the lights in the 3D house."""
+    async def lights(self) -> dict[str, dict[str, list[float] | None]]:
+        """The lights that the admin chose for the 3D house, with their places."""
         return await self.hass.async_add_executor_job(load_places, Path(self.hass.config.path(HOUSE_FOLDER)))
 
     @callback

@@ -43,7 +43,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 table { width: 100%; border-collapse: collapse; } th { font-weight: 500; text-align: left; } thead th { color: var(--soft); font-size: 13px; } td, th { padding: 8px 6px 8px 0; vertical-align: top; } td, thead th { text-align: right; padding-right: 0; } tbody tr { border-top: 1px solid var(--line); }
 .use-line { display: flex; flex-direction: column; gap: 4px; } .meter { flex: 1; height: 6px; border-radius: 3px; background: var(--card2); overflow: hidden; } .meter span { display: block; height: 100%; border-radius: 3px; background: var(--hot); }
 .usage { position: absolute; left: 14px; bottom: 14px; display: flex; align-items: center; gap: 6px; } .usage[aria-pressed=true] { background: #fff; color: #111; }
-.movebar .chips { flex: none; } .movebar:empty { display: none; } button.link { text-decoration: underline; min-height: 32px; padding: 0; }
+.movebar .chips { flex: none; } .movebar .row > :first-child { min-height: 2.6em; display: block; overflow: hidden; } .movebar .name { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; } .movebar:empty { display: none; } button.link { text-decoration: underline; min-height: 32px; padding: 0; }
 .picture { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #0b0c0e; display: grid; place-items: center; padding: 0; }
 .picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .picture img[hidden] { display: none; }
 .turn { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 8px; }
@@ -106,7 +106,7 @@ label.pill { display: inline-flex; align-items: center; cursor: pointer; flex: n
   main { padding: 14px 14px 20px; } h1 { font-size: 26px; }
   .house { display: flex; flex-direction: column; flex: none; } .stage { height: 46vh; min-height: 280px; flex: none; } .side { overflow: visible; }
   .chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; margin: 0 -14px; padding: 2px 14px; } .chip { flex: none; }
-  .movebar .row { flex-wrap: wrap; } .movebar .row > :first-child { flex: 1 1 100%; }
+  .movebar .row { flex-wrap: wrap; } .movebar .row > :first-child { flex: 1 1 100%; height: 3.9em; }
   .staff-grid { grid-template-columns: minmax(0, 1fr); } .chosen .people, .wide-only { display: none; } .back { display: block; flex: none; }
   .detail > .row { justify-content: flex-start; } .lines { flex-wrap: wrap; } .lines .levels { width: 100%; } .levels button { flex: 1; }
 }

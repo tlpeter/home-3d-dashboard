@@ -189,12 +189,12 @@ export function spread(points, n, taken = []) {
   return result;
 }
 
-/* The place of every light: where the admin put it, or else a place in its room. */
+/* The lights that the admin chose, with their place: where the admin put it, or else a place in the room. */
 export function lightPlaces(house, entities, saved = {}) {
   const result = [];
   for (const room of house.rooms) {
     if (room.locked) continue;
-    const ids = (entities[room.id] || []).filter(id => domain(id) === "light"), own = saved[room.id] || {};
+    const ids = (entities[room.id] || []).filter(id => domain(id) === "light" && id in (saved[room.id] || {})), own = saved[room.id] || {};
     const fits = id => own[id] && (!room.points || room.floor === "outside" || inside(room.points, ...own[id]));
     const loose = ids.filter(id => !fits(id)), taken = ids.filter(fits).map(id => own[id]);
     // Outside, the lamp posts of the house file come first.

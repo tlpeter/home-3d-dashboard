@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-beta.7-dev
+
+- The 3D house shows no lights until the admin chooses them. Open **Lights in 3D** below the house, tick the lights that you want to see, and drag them to their place. Lights that you moved before stay.
+
 ## 0.1.0-beta.6
 
 - Repaired: after an update the 3D house or the whole dashboard could stop working in a browser that still had files of the old version. Every version now has its own address, so old and new files no longer mix.
