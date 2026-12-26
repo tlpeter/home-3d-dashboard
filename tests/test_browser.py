@@ -203,6 +203,132 @@ def test_normal_user_does_not_get_the_panel(run):
     run(test, "user")
 
 
+ACCESS = {
+    "role": "own", "pages": ["house", "rooms"], "rooms": {"living": 2, "bedroom": 1, "garage": 2},
+    "types": {"light": 2, "climate": 1, "cover": 2}, "devices": {"light.kitchen_lights": 0, "light.ceiling_lights": 1},
+}
+
+
+@pytest.fixture
+def give(server, loop):
+    """Restrict the test user, and give full access back after the test."""
+
+    async def save(access):
+        async with server.socket("admin") as ws:
+            people = (await ws.call("home_3d_dashboard/staff"))["people"]
+            user = next(p["id"] for p in people if p["name"] == "Test User")
+            await ws.call("home_3d_dashboard/staff_save", user=user, access=access)
+
+    async def start(access):
+        await save(access)
+        await server.login()
+
+    yield save, lambda access: loop.run_until_complete(start(access))
+    loop.run_until_complete(save(None))
+
+
+def test_restricted_person_only_gets_what_is_open(run, state, give):
+    save, start = give
+    start(ACCESS)
+
+    async def test(page):
+        await page.locator(".side h2", has_text="Living room").wait_for()
+        assert [t.strip() for t in await page.locator("nav button").all_inner_texts()] == ["House", "Rooms"]
+        for text in ("Choose devices", "Import a house", "Staff"):
+            assert await page.get_by_text(text).count() == 0
+        # Control one lamp, only see the other, and know nothing of the third.
+        before = []
+        await state("light.bed_light", lambda s: before.append(s["state"]) or True)
+        await page.get_by_role("switch", name="Bed Light").click()
+        await state("light.bed_light", lambda s: s["state"] != before[0])
+        assert await page.locator(".side", has_text="Ceiling Lights").count() == 1
+        assert await page.get_by_role("switch", name="Ceiling Lights").count() == 0
+        assert await page.get_by_text("Kitchen").count() == 0
+        # A closed room has no name, and cannot be chosen.
+        await page.get_by_role("button", name="Ground floor").click()
+        await page.locator(".label[data-id=garage]").wait_for()
+        await page.wait_for_timeout(1200)
+        assert await page.locator(".labels .label").all_inner_texts() == ["Living room", "Garage"]
+        await page.locator("nav button", has_text="Rooms").click()
+        assert await page.locator(".card.room").count() == 3
+        # The admin takes a room away: the open screen follows by itself.
+        await save(ACCESS | {"rooms": {"living": 1}})
+        await page.locator(".card.room").nth(1).wait_for(state="detached", timeout=20000)
+        await page.locator(".card.room", has_text="Living room").wait_for()
+
+    run(test, "user")
+
+
+def test_restricted_person_opens_the_address_without_a_page(run, give):
+    """Like the phone app does. The start page is the dashboard, and only that is in the menu."""
+    give[1](ACCESS | {"pages": ["rooms"]})
+
+    async def test(page):
+        await page.set_viewport_size({"width": 390, "height": 844})
+        await page.goto(page.url.split("/home-3d")[0])
+        await page.locator(".card.room", has_text="Living room").click()
+        await page.get_by_role("switch", name="Bed Light").wait_for()
+        assert await page.locator("canvas").count() == 0
+        await page.get_by_role("button", name="Back").click()
+        await page.locator(".card.room", has_text="Bedroom").wait_for()
+        await page.get_by_role("button", name="Open the Home Assistant menu").click()
+        await page.get_by_text("3D dashboard").first.wait_for()
+        for text in ("Overview", "Map", "Logbook", "History"):
+            assert await page.get_by_text(text, exact=True).count() == 0
+
+    run(test, "user")
+
+
+def test_staff_page(run, server, give):
+    async def test(page):
+        await page.locator("nav button", has_text="Staff").click()
+        await page.locator(".person", has_text="Test Admin").click()
+        await page.get_by_text("Always full access").wait_for()
+        await page.locator(".person", has_text="Test User").click()
+        await page.get_by_role("button", name="Child", exact=True).click()
+        await page.get_by_text("is logged out once").wait_for()
+        lights = page.locator(".line", has=page.locator("[data-value='type light']"))
+        assert await lights.locator(".levels.part").count() == 0
+        await lights.locator(".fold").click()
+        await page.get_by_role("group", name="Bed Light").get_by_role("button", name="No access").click()
+        await lights.locator(".levels.part").wait_for()  # blue: not all the same
+        await page.get_by_role("button", name="Save", exact=True).click()
+        await page.get_by_role("button", name="View as Test User").wait_for()
+        await page.locator(".savebar").wait_for(state="detached")
+        async with server.socket("admin") as ws:
+            person = next(p for p in (await ws.call("home_3d_dashboard/staff"))["people"] if p["name"] == "Test User")
+        assert person["access"]["devices"] == {"light.bed_light": 0}
+        # Look as this person.
+        await page.get_by_role("button", name="View as Test User").click()
+        await page.get_by_text("You see the dashboard as Test User").wait_for()
+        await page.locator(".side", has_text="Ceiling Lights").wait_for()
+        assert await page.get_by_text("Bed Light").count() == 0
+        assert await page.locator("nav button", has_text="Staff").count() == 0
+        await page.locator(".note").get_by_role("button", name="Stop").click()
+        await page.get_by_role("button", name="Undo").click()
+        await page.get_by_text("This person can use everything").wait_for()
+
+    run(test)
+
+
+def test_staff_page_on_a_phone(run):
+    async def test(page):
+        await page.set_viewport_size({"width": 390, "height": 844})
+        await page.locator("nav button", has_text="Staff").click()
+        await page.locator(".person", has_text="Test User").click()
+        await page.get_by_role("button", name="Guest", exact=True).click()
+        await page.locator(".savebar").wait_for()
+        assert await page.evaluate("""() => {
+          const find = root => { for (const e of root.querySelectorAll('*')) { if (e.localName === 'home-3d-dashboard-panel') return e; const f = e.shadowRoot && find(e.shadowRoot); if (f) return f; } };
+          const main = find(document).shadowRoot.querySelector('main'); return main.scrollWidth <= main.clientWidth;
+        }""")
+        await page.get_by_role("button", name="Cancel").click()
+        await page.get_by_role("button", name="Back").click()
+        await page.locator(".person", has_text="Test Admin").wait_for()
+
+    run(test)
+
+
 def test_camera_picture_and_missing_photo(run, own_house):
     own_house.write_text(json.dumps({
         "version": 1,

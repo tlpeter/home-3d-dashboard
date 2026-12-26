@@ -85,7 +85,7 @@ export function onBlock(block, x, y, margin = 0) {
 }
 
 const OFF = ["unavailable", "unknown"];
-const domain = id => id.split(".")[0];
+export const domain = id => id.split(".")[0];
 const known = s => s && !OFF.includes(s.state);
 
 /* Sort the entities of a room by what you can do with them. */

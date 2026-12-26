@@ -2,13 +2,14 @@
 
 A Home Assistant dashboard with a 3D model of your home, and a **Staff page** where the admin decides who can see and control what.
 
-> **Status: beta (0.1.0-beta.2), for admins only.** The 3D house and the control of rooms work. The Staff page does not exist yet: giving other people access is not possible and not proven (see [Roadmap](#roadmap)).
+> **Status: beta.** The 3D house, the control of rooms and the Staff page work. The Staff page was only tried on a test server, with demo devices and a simulated phone app. Try it with a test person first (see [Try the Staff page](#try-the-staff-page)).
 
 ## What works now
 
 - **3D house**: turn it, choose a floor and tap a room.
 - **Rooms**: the same rooms without 3D, for a device that cannot show it.
 - **Climate, Cameras, Music and Outside**: pages with one kind of device, or everything outside.
+- **Staff page**: give other people access per page, room and device. Nobody is restricted until you do that.
 - **English and Dutch**, in the language of Home Assistant.
 - **Choose devices**: add or remove devices in a room, from the dashboard itself. This does not change the areas in Home Assistant.
 - **Control**: lights, climate, blinds, music, fans, valves and switches. Garage doors, gates, doors, locks, and water and gas valves are only shown.
@@ -31,46 +32,69 @@ Since Home Assistant 2026.11, HACS is built in as the **Marketplace**.
 
 Without the Marketplace: copy the folder `custom_components/home_3d_dashboard` to `custom_components` in the configuration folder of Home Assistant, and go on with step 4.
 
-To undo: delete the integration on the same page, remove it in the Marketplace and restart. Your own house stays in the folder `home_3d_dashboard` until you delete it. The dashboard changes no settings, automations or users.
-
-## What it will do
-
-- **3D house**: turn the house, choose a floor and tap a room to see and control what is in it.
-- **Pages**: Energy and Staff, next to the pages that already work.
-- **Staff page**: give each person access per page, per room and per device.
-- **Tablet and phone**: made for a wall tablet, and usable on a phone.
+To undo: delete the integration on the same page first, then remove it in the Marketplace and restart. Your own house stays in the folder `home_3d_dashboard` until you delete it. The dashboard changes no settings or automations, and only the users that you restrict on the Staff page ([what happens to them](#when-something-is-off)).
 
 ## Staff page
 
-Each person starts with a role, which you can then change.
+Only admins see this page. For each person you choose:
 
-| Role | Meant for |
-| --- | --- |
-| **Admin** | Full access, and the only role that sees the Staff page |
-| **Family** | People who live in the house |
-| **Child** | A smaller set of rooms and devices |
-| **Guest** | Only what a visitor needs |
-| **Tablet** | A shared screen on the wall |
+- a **role** to start with: family, child, guest, wall tablet, or your own choice;
+- the **pages** in the menu;
+- **no access, view or control** per kind of device, and per device if you tap the name. When not all devices of a kind are the same, it turns blue and shows how many are open, for example "3 of 5 devices";
+- the same three levels per **room**. A device never allows more than its room.
 
-For every device there are three levels: **no access**, **view** and **control**. When only some devices of a type are allowed, the type gets its own colour and shows how many, for example "3 of 5".
+**View as** shows the dashboard the way that person sees it. The last change can be undone, and the page shows who changed what.
 
-**View as** shows the dashboard the way another person sees it. Changes can be undone and are kept in a log.
+Good to know:
+
+- Nobody is restricted until you save a role for that person. Other ordinary users keep what they have in Home Assistant, and cannot open this dashboard.
+- The first time you restrict a person, that person is logged out everywhere and must log in again, also in the phone app.
+- The owner and admins cannot be restricted. Home Assistant does not support that.
+- Garage doors, gates, doors, locks, and water and gas valves can only be viewed.
+- A new device in an open room follows the level of its kind.
+
+### Try the Staff page
+
+1. Make a backup of Home Assistant.
+2. Make a test person: **Settings → People → Add person**, allow login, and do not make it an admin.
+3. Open the Staff page, choose the test person and the role **Own choice**. Open one room with **Control** and one kind of device, and save.
+4. Log in as the test person in a private browser window, and after that in the phone app.
+5. To undo: **No longer restrict** on the Staff page.
+
+### Phone app
+
+A restricted person can log in with the Home Assistant app and gets the dashboard as start page. The app may send the location and sensors of the phone. Things in the app that go around the dashboard are refused: actions on devices that are not open, events, tags, templates, zones and voice. This was tested with the messages that the app sends, **not with a real phone**. Notifications, widgets, a watch and Android Auto or CarPlay are not tested.
+
+The app needs the settings of your home to start, and those contain its location. So a restricted person who is technical can find the location of your home that way.
 
 ## How access is enforced
 
-Hiding a button is not security: someone could still reach the device in another way. The plan is therefore to let Home Assistant itself refuse the request, on the server.
+Hiding a button is not security. So the server refuses the request, in two ways:
 
-- Someone without a rule has **no access**.
-- Home Assistant does not restrict the owner and admins, so a restricted person must be a normal user.
-- History, search, cameras, voice and scripts can each be a way around the rules. Every one of them must be tested before this is used for real.
+- **Rules**: the person gets an own group in Home Assistant, with only the devices that are open.
+- **Gate**: everything that a restricted person asks passes one place first. What is not on a short list is refused.
 
-This works on a test server, where 73 ways around it were tried ([result](tests/proof/README.md)). It is not part of the dashboard yet. Until phase 0 has also passed in a real home, do not rely on it to keep anyone out.
+83 ways around it were tried on Home Assistant 2026.12.3, with a real login ([result](tests/proof/README.md)): history, search, cameras, media, voice, scripts, scenes, automations, the phone app and more. All were closed. The same attack runs in the tests of every change.
+
+### When something is off
+
+- **Home Assistant stops, or the integration is off**: restricted people are locked until the gate is there again. After a normal restart they do not have to log in again.
+- **An update of Home Assistant changes something the gate needs**: restricted people stay locked, and the Staff page says so. You and other users notice nothing.
+- **You delete the integration**: they get their old groups back, but their accounts stay closed, so nobody gets full access by accident. Open them again in **Settings → People**.
+
+### What it does not do
+
+- It uses internal parts of Home Assistant, which can change in any version.
+- After a crash or power cut, people are not locked first. For a moment during the start they can then look at more than they should. Controlling stays closed.
+- Files in the `www` folder (`/local/...`) are open to everyone, also without this dashboard.
+- Other integrations can have their own ways in that the gate does not see.
+- It keeps family and guests in their part of the dashboard. It is not made to stop a determined hacker.
 
 ## Structure
 
 | Part | What it does |
 | --- | --- |
-| Custom integration | Reads the house file and finds the devices of every room. Later: stores the rules and applies them |
+| Custom integration | Reads the house file, finds the devices of every room, keeps the access of every person and enforces it |
 | Panel | Shows the dashboard and the 3D house (three.js) |
 | [House file](HOUSE_FILE.md) | Describes your house: floors, rooms and devices |
 
@@ -82,14 +106,16 @@ Your house file, photos and camera positions stay in your own Home Assistant and
 
 | Phase | Goal | Status |
 | --- | --- | --- |
-| 0 | Proof of the permissions: one test user, one lamp, after a backup | Works on a test server ([result](tests/proof/README.md)); still to do in a real home |
+| 0 | Proof of the permissions | Works on a test server ([result](tests/proof/README.md)); still to do in a real home, with a real phone |
 | 1 | Clickable design | Done |
 | 2 | Base: integration, panel and 3D house | Done, in beta |
-| 3 | Staff page | Open |
+| 3 | Staff page | Built, on the test version |
 | 4 | Other pages | Climate, Cameras, Music and Outside in beta; Energy is open |
 | 5 | Finishing: speed on a tablet, phone layout, documentation | Open |
 
-If phase 0 fails, the approach to permissions changes before the Staff page is built. Until then the dashboard stays for admins only.
+## Wishlist
+
+- Show the lights as points in the 3D house, and drag them to their place. The dashboard remembers where they are.
 
 ## Branches
 

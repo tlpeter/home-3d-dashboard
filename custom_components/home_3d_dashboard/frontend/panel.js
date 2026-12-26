@@ -2,12 +2,14 @@
    What someone may do is decided by Home Assistant, never by this file. */
 import css from "./panel.css.js";
 import { translator } from "./words.js";
+import { StaffPage } from "./staff.js";
 import { canDim, choosable, isEntrance, isKnown, roomLook, sortDevices } from "./model.js";
 
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const icon = {
   house: "M12 3 2 11.5h3V21h5v-6h4v6h5v-9.5h3z", rooms: "M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z", menu: "M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z",
   camera: "M4 6h11v4l5-3v10l-5-3v4H4z", cameras: "M4 6h11v4l5-3v10l-5-3v4H4z", climate: "M10 14.5V5a2 2 0 1 1 4 0v9.5a4.5 4.5 0 1 1-4 0z", music: "M9 4l11-2v13.5a3 3 0 1 1-2-2.8V6.5l-7 1.3v10.7a3 3 0 1 1-2-2.8z", outside: "M12 2l6 8h-3l4 6h-6v6h-2v-6H5l4-6H6z",
+  staff: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4 0-8 2-8 5v3h16v-3c0-3-4-5-8-5zm8-2a3.500 3.500 0 1 0-1.600-6.600 6 6 0 0 1 0 6.200A3.500 3.500 0 0 0 17 11zm1 2.100c1.400 1.200 2 2.900 2 4.900v3h4v-3c0-2.700-3-4.500-6-4.900z",
   left: "M12 5V1L6.500 6.500 12 12V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-8z", right: "M12 5V1l5.500 5.500L12 12V8a5 5 0 1 0 5 5h2a7 7 0 1 1-7-8z",
 };
 const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon[name]}"/></svg>`;
@@ -20,10 +22,13 @@ const KINDS = { climate: ["climate"], cameras: ["camera"], music: ["media_player
 const PAGES = { house: "House", rooms: "Rooms", climate: "Climate", cameras: "Cameras", music: "Music", outside: "Outside" };
 
 class Home3DDashboardPanel extends HTMLElement {
+  static PAGES = PAGES;
+
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
     this.page = "house"; this.floor = "all"; this.room = null; this.seen = {};
+    this.staff = new StaffPage(this, esc);
     const root = this.shadowRoot;
     root.addEventListener("click", e => this.click(e));
     root.addEventListener("keydown", e => { if (e.target.matches("label[role=button]") && ["Enter", " "].includes(e.key)) { e.preventDefault(); e.target.querySelector("input").click(); } });
@@ -35,30 +40,50 @@ class Home3DDashboardPanel extends HTMLElement {
   }
 
   connectedCallback() { if (this._hass && !this.data) this.load(); else if (this.data) this.render(); }
-  disconnectedCallback() { this.drop(); this.forgetPhoto(); }
+  disconnectedCallback() { this.drop(); this.forgetPhoto(); this.listening?.removeEventListener("ready", this.again); this.listening = null; }
+
+  /* When the admin changes the access, Home Assistant makes a new connection. Then the house can be another one. */
+  again = () => { if (!this.data?.me.admin && !this.data?.me.preview) this.load(true); };
+  listen() {
+    const { connection } = this._hass; if (this.listening === connection || !this.isConnected) return;
+    this.listening?.removeEventListener("ready", this.again); this.listening = connection; connection?.addEventListener("ready", this.again);
+  }
 
   set hass(hass) {
     const first = !this._hass, language = hass.language || hass.locale?.language; this._hass = hass;
     if (language !== this.language) { this.language = language; this.t = translator(language); if (this.data) this.render(); }
+    this.listen();
     if (first) this.load(); else if (this.data) this.update();
   }
   get hass() { return this._hass; }
   set narrow(v) { this._narrow = v; this.shadowRoot.querySelector(".app")?.classList.toggle("narrow", !!v); }
 
-  async load() {
-    this.message(this.t("Loading your home…"));
+  get me() { return this.data.me; }
+  /* May this person control it? Home Assistant checks this again. */
+  may(s) { return this.me.admin || this.me.levels[s.entity_id] === 2; }
+  pages() { return this.me.admin ? { ...PAGES, staff: "Staff" } : Object.fromEntries(Object.entries(PAGES).filter(([id]) => this.me.pages.includes(id))); }
+  open() { return this.data.house.rooms.filter(r => !r.locked); }
+  top() { this.shadowRoot.querySelector("main")?.scrollTo(0, 0); }
+
+  /* The admin looks at the dashboard of somebody else. The buttons do nothing then. */
+  async preview(id) { this.as = id; this.back = this.page; this.page = "house"; this.floor = "all"; await this.load(); }
+  async stopPreview() { this.as = null; this.page = this.back; await this.load(); }
+
+  async load(quiet = false) {
+    if (!quiet) this.message(this.t("Loading your home…"));
     try {
-      this.data = await this._hass.callWS({ type: "home_3d_dashboard/house" });
+      this.data = await this._hass.callWS({ type: "home_3d_dashboard/house", ...(this.as ? { as_user: this.as } : {}) });
     } catch (err) {
-      this.data = null;
-      const text = err?.code === "unauthorized" ? this.t("Only an admin can open this dashboard.") : err?.code === "invalid_house" ? err.message : this.t("The house could not be loaded.");
+      this.data = this.as = null;
+      const text = err?.code === "unauthorized" ? this.t("You have no access to this dashboard. Ask your admin.") : err?.code === "invalid_house" ? err.message : this.t("The house could not be loaded.");
       this.message(err?.code === "invalid_house" ? this.t("Your house file has a mistake") : this.t("This does not work now"), text, err?.code !== "unauthorized", err?.code === "invalid_house");
       return;
     }
     await this.getPhoto();
-    const { rooms, cameras } = this.data.house;
+    const { cameras } = this.data.house, rooms = this.open();
     if (!cameras.some(c => c.id === this.eye)) this.eye = null;
-    if (!rooms.some(r => r.id === this.room)) this.room = (rooms.find(r => r.floor !== OUTSIDE) || rooms[0]).id;
+    if (!rooms.some(r => r.id === this.room)) this.room = (rooms.find(r => r.floor !== OUTSIDE) || rooms[0])?.id ?? null;
+    const pages = Object.keys(this.pages()); if (!pages.includes(this.page)) this.page = pages[0] || null;
     this.render();
   }
 
@@ -99,21 +124,23 @@ class Home3DDashboardPanel extends HTMLElement {
   /* --- pages --- */
   render() {
     this.edit = null; this.drop(); this.seen = {};
-    const { t } = this, { house, source } = this.data, tab = (id, text) => `<button data-do="page" data-id="${id}" ${this.page === id ? 'aria-current="page"' : ""}>${svg(id)}${t(text)}</button>`;
+    const { t } = this, { house, source, me } = this.data, pages = this.pages(), tab = (id, text) => `<button data-do="page" data-id="${id}" ${this.page === id ? 'aria-current="page"' : ""}>${svg(id)}${t(text)}</button>`;
     const floors = [["all", t("All")], ...(house.rooms.some(r => r.floor === OUTSIDE) ? [[OUTSIDE, t("Outside")]] : []), ...house.floors.map(f => [f.id, f.name])];
     this.shadowRoot.innerHTML = `<style>${css}</style><div class="app ${this._narrow ? "narrow" : ""}">
-      <nav aria-label="${t("Pages")}">${Object.entries(PAGES).map(([id, text]) => tab(id, text)).join("")}</nav>
-      <main><header><div class="row"><button class="round menu" data-do="menu" aria-label="${t("Open the Home Assistant menu")}">${svg("menu")}</button><div><p class="soft date">${esc(this.today())}</p><h1>${t(PAGES[this.page])}</h1></div></div>
+      <nav aria-label="${t("Pages")}">${Object.entries(pages).map(([id, text]) => tab(id, text)).join("")}</nav>
+      <main><header><div class="row"><button class="round menu" data-do="menu" aria-label="${t("Open the Home Assistant menu")}">${svg("menu")}</button><div><p class="soft date">${esc(this.today())}</p><h1>${this.page ? t(pages[this.page]) : ""}</h1></div></div>
         ${this.page === "house" ? `<div class="chips" role="group" aria-label="${t("Floor")}">${floors.map(([id, text]) => `<button class="chip" data-do="floor" data-id="${esc(id)}" aria-pressed="${this.floor === id}">${esc(text)}</button>`).join("")}</div>` : ""}</header>
+        ${me.preview ? `<div class="note row"><span>${t("You see the dashboard as {name}. The buttons do nothing now.", { name: esc(me.name) })}</span><button class="pill main" data-do="stop-preview">${t("Stop")}</button></div>` : ""}
+        ${this.page ? "" : `<p class="soft">${t("Nothing is open for you yet. Ask your admin.")}</p>`}
         ${this.problem ? `<p class="note bad" role="alert">${esc(this.problem)}</p>` : ""}
-        ${source === "example" ? `<div class="note row"><span>${t("This is a made-up example house. Add your own house file to see your home here.")}</span>${this.importButton("pill main")}</div>` : ""}
-        ${this.noPhoto ? `<p class="note">${t("The photo of the ground was not found: {name}. Put it next to the house file.", { name: esc(house.ground.image) })}</p>` : ""}
+        ${source === "example" && me.admin && this.page !== "staff" ? `<div class="note row"><span>${t("This is a made-up example house. Add your own house file to see your home here.")}</span>${this.importButton("pill main")}</div>` : ""}
+        ${this.noPhoto && me.admin ? `<p class="note">${t("The photo of the ground was not found: {name}. Put it next to the house file.", { name: esc(house.ground.image) })}</p>` : ""}
         ${this.page === "house" ? `<div class="house"><div class="stage"><canvas aria-label="${t("3D view of the house. Drag to turn.")}"></canvas><div class="labels"></div><div class="eyes"></div>
           <div class="turn"><button class="round" data-do="turn" data-id="-45" aria-label="${t("Turn left")}">${svg("left")}</button><button class="round" data-do="turn" data-id="45" aria-label="${t("Turn right")}">${svg("right")}</button></div></div>
-          <section class="side" aria-label="${t("Room")}"></section></div><div class="row soft small"><span>${esc(house.credit)}</span>${source === "own" ? this.importButton("link") : ""}</div>` : `<div class="${this.page === "rooms" ? "group rooms" : "group kinds"}"></div>`}
+          <section class="side" aria-label="${t("Room")}"></section></div><div class="row soft small"><span>${esc(house.credit)}</span>${source === "own" && me.admin ? this.importButton("link") : ""}</div>` : this.page ? `<div class="group ${{ rooms: "rooms", staff: "staff" }[this.page] || "kinds"}"></div>` : ""}
       </main></div>`;
     this.update();
-    if (this.page === "house") this.start3d();
+    if (this.page === "house") this.start3d(); else if (this.page === "staff") this.staff.load();
     this.fresh = setInterval(() => this.newPictures(), 10000);
   }
 
@@ -190,11 +217,12 @@ class Home3DDashboardPanel extends HTMLElement {
   /* Draw again only what has changed. */
   update() {
     const { states } = this._hass, { house } = this.data;
-    const looks = Object.fromEntries(house.rooms.map(r => [r.id, roomLook(this.ids(r.id), states)]));
+    const looks = Object.fromEntries(this.open().map(r => [r.id, roomLook(this.ids(r.id), states)]));
     this.view3d?.setLooks(looks);
-    const side = this.shadowRoot.querySelector(".side"), list = this.shadowRoot.querySelector(".rooms"), kinds = this.shadowRoot.querySelector(".kinds");
-    if (side && !this.sliding && !this.edit) this.fill(side, this.eye ? this.eyeHtml(house.cameras.find(c => c.id === this.eye), states) : this.roomHtml(this.find(this.room), states));
-    if (list) this.fill(list, this.roomsHtml(looks, states));
+    const side = this.shadowRoot.querySelector(".side"), list = this.shadowRoot.querySelector(".rooms"), kinds = this.shadowRoot.querySelector(".kinds"), staff = this.shadowRoot.querySelector(".staff");
+    if (staff) this.fill(staff, this.staff.html());
+    if (side && !this.sliding && !this.edit) this.fill(side, this.eye ? this.eyeHtml(house.cameras.find(c => c.id === this.eye), states) : this.room ? this.roomHtml(this.find(this.room), states) : `<div class="card"><h3>${this.t("No rooms are open for you yet.")}</h3></div>`);
+    if (list && !this.sliding) this.fill(list, this.alone ? `<button class="pill choose" data-do="alone" data-key="alone">${this.t("Back")}</button><div class="group alone">${this.roomHtml(this.find(this.alone), states)}</div>` : this.roomsHtml(looks, states));
     if (kinds && !this.sliding) this.fill(kinds, this.kindsHtml(states));
   }
 
@@ -212,7 +240,7 @@ class Home3DDashboardPanel extends HTMLElement {
 
   /* All climate, all cameras, all music, or everything outside: per room. */
   kindsHtml(states) {
-    const { rooms } = this.data.house, types = KINDS[this.page];
+    const rooms = this.open(), types = KINDS[this.page];
     const html = rooms.filter(r => types || r.floor === OUTSIDE).map(r => {
       const cards = this.cards(sortDevices(this.ids(r.id), states), types);
       return cards ? `<div class="group"><h3 class="soft">${esc(r.name)}</h3><div class="grid wide">${cards}</div></div>` : "";
@@ -223,7 +251,7 @@ class Home3DDashboardPanel extends HTMLElement {
   roomsHtml(looks, states) {
     const { house } = this.data, floors = [...house.floors, { id: OUTSIDE, name: this.t("Outside") }];
     return floors.map(f => {
-      const rooms = house.rooms.filter(r => r.floor === f.id); if (!rooms.length) return "";
+      const rooms = this.open().filter(r => r.floor === f.id); if (!rooms.length) return "";
       return `<div class="group"><h3 class="soft">${esc(f.name)}</h3><div class="grid">${rooms.map(r => {
         const d = sortDevices(this.ids(r.id), states), on = d.light.filter(s => s.state === "on").length, t = d.temperature;
         return `<button class="card room ${looks[r.id].light ? "lit" : ""}" data-do="open" data-id="${esc(r.id)}" data-key="open ${esc(r.id)}"><h3>${esc(r.name)}</h3>
@@ -249,18 +277,18 @@ class Home3DDashboardPanel extends HTMLElement {
      you never know what is plugged in. */
   onOff(title, list, extra = "", together = true) {
     if (!list.length) return "";
-    const live = list.filter(isKnown), on = live.filter(s => s.state === "on"), ids = live.map(s => s.entity_id);
-    const all = !on.length ? "false" : on.length === live.length ? "true" : "mixed";
+    const live = list.filter(isKnown), on = live.filter(s => s.state === "on"), mine = live.filter(s => this.may(s)), ids = mine.map(s => s.entity_id), lit = mine.filter(s => s.state === "on").length;
+    const all = !lit ? "false" : lit === mine.length ? "true" : "mixed", only = s => isKnown(s) && !this.may(s);
     const status = !live.length ? this.t("Not available") : list.length === 1 ? this.t(on.length ? "On" : "Off") : on.length ? this.t("{on} of {all} on", { on: on.length, all: list.length }) : this.t("{all} devices, off", { all: list.length });
-    return `<div class="card"><div class="row"><div><h3>${title}</h3><span class="soft">${status}</span></div>${!together && list.length > 1 ? "" : this.toggle(ids, all, title)}</div>${extra}
-      ${list.length > 1 ? `<div class="list">${list.map(s => `<div class="row"><span class="name">${name(s)}${isKnown(s) ? "" : ` <span class="soft small">${this.t("Not available")}</span>`}</span>${this.toggle(isKnown(s) ? [s.entity_id] : [], s.state === "on", name(s))}</div>`).join("")}</div>` : ""}</div>`;
+    return `<div class="card"><div class="row"><div><h3>${title}</h3><span class="soft">${status}</span></div>${(!together && list.length > 1) || (live.length && !mine.length) ? "" : this.toggle(ids, all, title)}</div>${extra}
+      ${list.length > 1 ? `<div class="list">${list.map(s => `<div class="row"><span class="name">${name(s)}${isKnown(s) ? "" : ` <span class="soft small">${this.t("Not available")}</span>`}</span>${only(s) ? `<span class="soft">${this.t(s.state === "on" ? "On" : "Off")}</span>` : this.toggle(isKnown(s) ? [s.entity_id] : [], s.state === "on", name(s))}</div>`).join("")}</div>` : ""}</div>`;
   }
 
   roomHtml(room, states) {
     const d = sortDevices(this.ids(room.id), states), f = this.data.house.floors.find(x => x.id === room.floor), body = this.cards(d);
     return `<div class="title"><h2>${esc(room.name)}</h2><div class="chips">${d.temperature ? `<span class="tag">${this.value(d.temperature)}</span>` : ""}${d.humidity ? `<span class="tag">${this.value(d.humidity)}</span>` : ""}<span class="tag">${f ? esc(f.name) : this.t("Outside")}</span></div></div>
-      ${body || `<div class="card"><h3>${this.t("No devices here yet")}</h3><p class="soft">${room.area ? this.t("Add devices to the area “{name}” in Home Assistant, or choose another area for this room in the house file.", { name: esc(room.area) }) : this.t("Give this room an area in the house file.")}</p></div>`}
-      <button class="pill choose" data-do="edit" data-key="edit">${this.t("Choose devices")}</button>`;
+      ${body || `<div class="card"><h3>${this.t("No devices here yet")}</h3><p class="soft">${!this.me.admin ? "" : room.area ? this.t("Add devices to the area “{name}” in Home Assistant, or choose another area for this room in the house file.", { name: esc(room.area) }) : this.t("Give this room an area in the house file.")}</p></div>`}
+      ${this.me.admin ? `<button class="pill choose" data-do="edit" data-key="edit">${this.t("Choose devices")}</button>` : ""}`;
   }
 
   /* --- choosing the devices of a room --- */
@@ -301,13 +329,13 @@ class Home3DDashboardPanel extends HTMLElement {
   /* The cards of a room. With `types` only those kinds. */
   cards(all, types) {
     const { t } = this, cards = [], d = types ? { ...sortDevices([], {}), ...Object.fromEntries(types.map(k => [k, all[k]])) } : all;
-    const dim = d.light.filter(s => isKnown(s) && canDim(s)), lit = dim.filter(s => s.state === "on" && s.attributes.brightness);
+    const dim = d.light.filter(s => isKnown(s) && canDim(s) && this.may(s)), lit = dim.filter(s => s.state === "on" && s.attributes.brightness);
     const level = lit.length ? lit.reduce((a, s) => a + s.attributes.brightness, 0) / lit.length / 2.55 : 1;
     cards.push(this.onOff(t("Lights"), d.light, dim.length ? this.slider("brightness", (lit.length ? lit : dim).map(s => s.entity_id), Math.max(1, level), t("Brightness"), "hot", 1) : ""));
     for (const s of d.climate) cards.push(this.climateHtml(s));
     for (const s of d.cover) cards.push(this.moveHtml(s, "cover"));
     for (const s of d.media_player) cards.push(this.mediaHtml(s));
-    for (const s of d.fan) cards.push(this.onOff(name(s), [s], isKnown(s) && has(s, 1) ? this.slider("percentage", [s.entity_id], s.attributes.percentage || 0, t("Speed"), "warm") : ""));
+    for (const s of d.fan) cards.push(this.onOff(name(s), [s], isKnown(s) && has(s, 1) && this.may(s) ? this.slider("percentage", [s.entity_id], s.attributes.percentage || 0, t("Speed"), "warm") : ""));
     for (const s of d.valve) cards.push(this.moveHtml(s, "valve"));
     cards.push(this.onOff(t("Switches"), d.switch, "", false));
     for (const s of d.lock) cards.push(`<div class="card"><div class="row"><h3 class="name">${name(s)}</h3><span class="soft">${this.state(s)}</span></div></div>`);
@@ -345,11 +373,11 @@ class Home3DDashboardPanel extends HTMLElement {
     const dots = Array.from({ length: n }, (_, i) => { const r = Math.PI * (1 - i / (n - 1)); return `<circle cx="${(110 + 92 * Math.cos(r)).toFixed(1)}" cy="${(112 - 92 * Math.sin(r)).toFixed(1)}" r="${i === at ? 9 : 5}" fill="${i === at ? "#fff" : i < at ? (i < n / 2 ? "#ffb03a" : "#ff6a2b") : "#494b52"}"/>`; }).join("");
     const set = (v, sign, label) => `<button class="round" data-do="temp" data-id="${esc(s.entity_id)}" data-value="${Math.min(high, Math.max(low, Math.round(v / step) * step)).toFixed(2)}" data-key="temp${sign} ${esc(s.entity_id)}" aria-label="${label}"><b>${sign}</b></button>`;
     return `<div class="card"><div class="row"><h3 class="name">${name(s)}</h3>${now}</div><div class="dial"><svg viewBox="0 0 220 124" aria-hidden="true">${dots}</svg><div><b>${num(goal)}${unit}</b><span class="soft">${a.hvac_action ? this.state(s, "hvac_action") : this.state(s)}</span></div></div>
-      <div class="row center">${set(goal - step, "−", this.t("Cooler"))}${set(goal + step, "+", this.t("Warmer"))}</div></div>`;
+      ${!this.may(s) ? "" : `<div class="row center">${set(goal - step, "−", this.t("Cooler"))}${set(goal + step, "+", this.t("Warmer"))}</div>`}</div>`;
   }
 
   moveHtml(s, kind) {
-    const known = isKnown(s), pos = s.attributes.current_position, id = s.entity_id, locked = isEntrance(s) || (kind === "valve" && ["water", "gas"].includes(s.attributes.device_class));
+    const known = isKnown(s), pos = s.attributes.current_position, id = s.entity_id, locked = !this.may(s) || isEntrance(s) || (kind === "valve" && ["water", "gas"].includes(s.attributes.device_class));
     const status = !known ? this.t("Not available") : pos != null && !["opening", "closing"].includes(s.state) ? (pos === 0 ? this.t("Closed") : this.t("{n}% open", { n: pos })) : this.state(s);
     const button = (action, text) => `<button class="pill" data-do="call" data-id="${esc(id)}" data-action="${action}" data-key="${action} ${esc(id)}">${text}</button>`;
     const slide = known && !locked && pos != null && has(s, 4), stop = kind === "cover" ? "stop_cover" : "stop_valve";
@@ -358,17 +386,17 @@ class Home3DDashboardPanel extends HTMLElement {
   }
 
   mediaHtml(s) {
-    const a = s.attributes, known = isKnown(s), playing = s.state === "playing", can = known && (playing ? has(s, 1) || has(s, 4096) : has(s, 16384)) && !["off", "standby"].includes(s.state);
+    const a = s.attributes, known = isKnown(s), playing = s.state === "playing", can = known && this.may(s) && (playing ? has(s, 1) || has(s, 4096) : has(s, 16384)) && !["off", "standby"].includes(s.state);
     const action = playing ? (has(s, 1) ? "media_pause" : "media_stop") : "media_play";
     return `<div class="card"><div class="row"><div><h3 class="name">${name(s)}</h3><span class="soft name">${known ? esc([a.media_title, a.media_artist].filter(Boolean).join(", ")) || this.state(s) : this.t("Not available")}</span></div>
       ${can ? `<button class="pill main" data-do="call" data-id="${esc(s.entity_id)}" data-action="${action}" data-key="play ${esc(s.entity_id)}">${this.t(playing ? "Pause" : "Play")}</button>` : ""}</div>
-      ${known && has(s, 4) && a.volume_level != null ? this.slider("volume", [s.entity_id], a.volume_level * 100, this.t("Volume"), "warm") : ""}</div>`;
+      ${known && this.may(s) && has(s, 4) && a.volume_level != null ? this.slider("volume", [s.entity_id], a.volume_level * 100, this.t("Volume"), "warm") : ""}</div>`;
   }
 
   /* --- what you do --- */
   show(floor) {
     this.floor = floor; this.eye = null; this.edit = null; this.seen = {};
-    const rooms = this.data.house.rooms.filter(r => r.floor === floor);
+    const rooms = this.open().filter(r => r.floor === floor);
     if (rooms.length && !rooms.some(r => r.id === this.room)) this.room = rooms[0].id;
     this.shadowRoot.querySelectorAll("[data-do=floor]").forEach(b => b.setAttribute("aria-pressed", b.dataset.id === floor));
     this.view3d?.set({ floor, selected: this.room, camera: null }); this.update();
@@ -379,6 +407,7 @@ class Home3DDashboardPanel extends HTMLElement {
   look(id) { this.eye = id; this.edit = null; this.seen = {}; this.view3d?.set({ camera: id }); this.update(); }
 
   call(domain, service, data) {
+    if (this.me.preview) return Promise.resolve().then(() => { this.seen = {}; this.update(); });
     // Home Assistant shows the message itself when something is refused.
     return Promise.resolve(this._hass.callService(domain, service, data)).catch(() => {}).finally(() => { this.seen = {}; if (this.data) this.update(); });
   }
@@ -389,7 +418,10 @@ class Home3DDashboardPanel extends HTMLElement {
     switch (b.dataset.do) {
       case "load": this.load(); break;
       case "menu": this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })); break;
-      case "page": this.page = id; this.render(); break;
+      case "page": this.page = id; this.alone = null; this.render(); break;
+      case "staff": this.staff.click(b.dataset); break;
+      case "stop-preview": this.stopPreview(); break;
+      case "alone": this.alone = null; this.seen = {}; this.update(); break;
       case "floor": this.show(id); break;
       case "turn": this.view3d?.turn(Number(id)); break;
       case "room": this.pick(id); break;
@@ -399,7 +431,7 @@ class Home3DDashboardPanel extends HTMLElement {
       case "standard": this.saveEdit(null); break;
       case "cancel": this.stopEdit(); break;
       case "more": this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: id } })); break;
-      case "open": this.eye = null; this.room = id; this.floor = this.find(id).floor; this.page = "house"; this.render(); break;
+      case "open": if (!this.pages().house) { this.alone = id; this.seen = {}; this.update(); this.top(); break; } this.eye = null; this.room = id; this.floor = this.find(id).floor; this.page = "house"; this.render(); break;
       case "toggle": { // A partly lit room is switched off first.
         const list = ids.split(","), on = b.getAttribute("aria-checked") === "false";
         this.call(list[0].split(".")[0], on ? "turn_on" : "turn_off", { entity_id: list }); break;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { LEVELS, ROLES, TYPES, count, effective, preset } from "../custom_components/home_3d_dashboard/frontend/staff.js";
 import { translator, words } from "../custom_components/home_3d_dashboard/frontend/words.js";
 import { blockHasFloor, centre, choosable, inside, onBlock, roomLook, sortDevices, toBlock, walls } from "../custom_components/home_3d_dashboard/frontend/model.js";
 
@@ -78,10 +79,12 @@ test("a ventilation valve is not a blind", () => {
 });
 
 test("every text of the panel has a Dutch translation", () => {
-  const code = readFileSync(new URL("../custom_components/home_3d_dashboard/frontend/panel.js", import.meta.url), "utf8");
+  const code = ["panel.js", "staff.js"].map(f => readFileSync(new URL(`../custom_components/home_3d_dashboard/frontend/${f}`, import.meta.url), "utf8")).join("\n");
   const used = [...code.matchAll(/\bt\((?:[a-z.]+ \? )?"([^"]+)"(?: : "([^"]+)")?/g)].flatMap(m => [m[1], m[2]]).filter(Boolean);
   assert.ok(used.length > 40);
-  assert.deepEqual(used.filter(text => !words.nl[text]), []);
+  const logs = [...code.matchAll(/"(\{name\}: [^"]+)"/g)].map(m => m[1]);
+  assert.equal(logs.length, 4);
+  assert.deepEqual([...used, ...logs, ...LEVELS, ...Object.values(TYPES), ...Object.values(ROLES)].filter(text => !words.nl[text]), []);
   assert.equal(translator("nl-NL")("Now {t}°", { t: 20 }), "Nu 20°");
   assert.equal(translator("en")("Lights"), "Lights");
 });
@@ -93,4 +96,19 @@ test("choosing devices: the room first, then its area, and search finds all", ()
   assert.deepEqual(choosable([], "k", hass, "LAMP").list.map(e => e.id).sort(), ["light.a", "light.c"]);
   assert.equal(choosable([], "k", hass, "automation").list.length, 0);
   assert.equal(choosable([], "k", hass, "l", 1).list.length, 1);
+});
+
+test("the Staff page counts what is really open", () => {
+  const rooms = [{ id: "a", entities: ["light.one", "light.two"] }, { id: "b", entities: ["light.two", "camera.x"] }], highest = { "light.one": 2, "light.two": 2, "camera.x": 1 };
+  const child = preset("child", rooms), get = id => effective(child, id, rooms, highest);
+  assert.deepEqual(["light.one", "light.two", "camera.x"].map(get), [2, 2, 0]);
+  assert.deepEqual(count(2, ["light.one", "light.two"], get, highest), { open: 2, all: 2, part: false });
+  child.devices["light.one"] = 0;
+  assert.deepEqual(count(2, ["light.one", "light.two"], get, highest), { open: 1, all: 2, part: true });
+  child.rooms.b = 1; child.rooms.a = 0;
+  assert.equal(get("light.two"), 1); // never more than its room
+  const family = preset("family", rooms);
+  assert.equal(effective(family, "camera.x", rooms, highest), 1);
+  assert.deepEqual(preset("guest", rooms).rooms, { a: 0, b: 0 });
+  assert.deepEqual(preset("own", rooms).rooms, {});
 });

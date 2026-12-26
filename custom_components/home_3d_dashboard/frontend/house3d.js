@@ -291,8 +291,8 @@ export class House3D {
     const rooms = this.house.rooms.filter(r => r.floor === floor.id), y0 = floor.elevation, cut = Math.min(CUT, floor.height);
     for (const room of rooms) {
       const shape = new T.Shape(room.points.map(([x, y]) => new T.Vector2(x, -y)));
-      const o = new T.Mesh(new T.ShapeGeometry(shape), this.roomMaterial(room.id, "floor", "#ffffff", this.flooring[room.flooring]));
-      o.rotation.x = -PI / 2; o.position.y = y0 + 0.02; o.receiveShadow = true; o.userData.room = room.id; g.add(o); this.pickable.push(o);
+      const o = new T.Mesh(new T.ShapeGeometry(shape), room.locked ? this.roomMaterial(room.id, "floor", "#2c2e34") : this.roomMaterial(room.id, "floor", "#ffffff", this.flooring[room.flooring]));
+      o.rotation.x = -PI / 2; o.position.y = y0 + 0.02; o.receiveShadow = true; o.userData.room = room.id; g.add(o); if (!room.locked) this.pickable.push(o);
     }
     const own = this.house.blocks.find(b => !b.background), outsideWall = this.surface(own?.material || "brick", own?.walls || "#8a5341");
     for (const w of walls(this.house, floor.id)) {
@@ -538,7 +538,7 @@ export class House3D {
   /* Where the names go, in pixels. */
   places() {
     const { floor } = this.view, w = this.canvas.clientWidth, h = this.canvas.clientHeight, v = new T.Vector3();
-    return this.house.rooms.filter(r => r.floor === floor || (floor === "all" && r.id === this.view.selected)).map(r => {
+    return this.house.rooms.filter(r => !r.locked && (r.floor === floor || (floor === "all" && r.id === this.view.selected))).map(r => {
       const [x, y] = r.position || centre(r.points), f = this.house.floors.find(q => q.id === r.floor);
       v.set(x, (f?.elevation || 0) + 0.4, y).project(this.camera);
       return { id: r.id, x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, front: v.z < 1 };

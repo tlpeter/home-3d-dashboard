@@ -1,7 +1,6 @@
 """Home 3D Dashboard.
 
-Until the permissions are proven, everything here is for admins only: the panel
-and the data. The files in `frontend/` can be read without logging in, so they
+The panel and the data are for admins, and for people that an admin gave access. The files in `frontend/` can be read without logging in, so they
 never contain anything about a real house.
 """
 
@@ -16,8 +15,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN, PANEL_ELEMENT, PANEL_URL, STATIC_URL
+from .staff import KEY as KEY_STAFF, Staff, ws_house, ws_staff, ws_staff_save, ws_staff_undo
 from .view import GroundView, HouseView
-from .websocket import ws_get_house, ws_set_devices
+from .websocket import ws_set_devices
 
 KEY_READY = f"{DOMAIN}_ready"
 
@@ -33,11 +33,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 )
             ]
         )
-        websocket_api.async_register_command(hass, ws_get_house)
-        websocket_api.async_register_command(hass, ws_set_devices)
+        for command in (ws_house, ws_set_devices, ws_staff, ws_staff_save, ws_staff_undo):
+            websocket_api.async_register_command(hass, command)
         hass.http.register_view(GroundView())
         hass.http.register_view(HouseView())
         hass.data[KEY_READY] = True
+
+    staff = hass.data[KEY_STAFF] = Staff(hass)
+    await staff.start()
 
     integration = await async_get_integration(hass, DOMAIN)
     await panel_custom.async_register_panel(
@@ -53,6 +56,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Remove the panel from the sidebar."""
+    """Lock restricted people, because nothing guards them now, and remove the panel."""
+    await hass.data.pop(KEY_STAFF).stop()
     frontend.async_remove_panel(hass, PANEL_URL)
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Give restricted people their old groups back. Their accounts stay locked."""
+    staff = Staff(hass)
+    staff.people = (await staff.store.async_load() or {}).get("people", {})
+    await staff.remove()

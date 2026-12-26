@@ -128,6 +128,12 @@ class Server:
                 await asyncio.sleep(1)
             else:
                 raise RuntimeError("Home Assistant does not finish starting")
+        await self.login()
+
+    async def login(self) -> None:
+        """Log in as the normal user."""
+        client = f"{self.url}/"
+        async with aiohttp.ClientSession() as http:
             async with http.post(f"{self.url}/auth/login_flow", json={"client_id": client, "handler": ["homeassistant", None], "redirect_uri": client}) as answer:
                 flow = (await answer.json())["flow_id"]
             async with http.post(f"{self.url}/auth/login_flow/{flow}", json={"client_id": client, "username": "user", "password": "example-user"}) as answer:

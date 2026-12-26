@@ -1,4 +1,4 @@
-"""The photo of the ground and importing a house. Admins only."""
+"""The photo of the ground, and importing a house. Importing is for admins only."""
 
 from __future__ import annotations
 
@@ -13,8 +13,10 @@ from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN, GROUND_URL, HOUSE_FOLDER, HOUSE_URL
 from .house import HouseError
+from .permissions import is_restricted
+from .rooms import read_house
+from .staff import get_staff
 from .upload import MAX_PHOTO, MAX_UPLOAD, save_house
-from .websocket import read_house
 
 
 class GroundView(HomeAssistantView):
@@ -26,7 +28,8 @@ class GroundView(HomeAssistantView):
 
     async def get(self, request: web.Request) -> web.Response:
         """Check who asks, then send the photo."""
-        if not request["hass_user"].is_admin:
+        user = request["hass_user"]
+        if not user.is_admin and not (is_restricted(user) and user.is_active):
             return web.Response(status=HTTPStatus.FORBIDDEN)
         hass = request.app[KEY_HASS]
         if not hass.config_entries.async_loaded_entries(DOMAIN):
@@ -90,4 +93,6 @@ class HouseView(HomeAssistantView):
                 await hass.async_add_executor_job(save_house, folder, bytes(data))
             except HouseError as err:
                 return self.json_message(str(err), HTTPStatus.BAD_REQUEST)
+        if staff := get_staff(hass):
+            await staff.refresh()
         return self.json_message("The house is imported.")

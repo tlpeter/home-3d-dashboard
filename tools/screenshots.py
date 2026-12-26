@@ -59,6 +59,23 @@ async def one(browser, server, out, size, width, height) -> None:
     await shot("first")
     await page.locator("[data-do=page][data-id=rooms]").click()
     await shot("rooms")
+    await page.locator("[data-do=page][data-id=staff]").click()
+    await page.locator(".person", has_text="Test User").click()
+    await page.locator("[data-id=role][data-value=child]").click()
+    await page.locator("[data-id=fold][data-value='type light']").click()
+    await page.locator("[data-id=device][data-value='light.bed_light'][data-level='0']").first.click()
+    await shot("staff")
+    await page.locator("[data-id=allrooms][data-level='0']").click()
+    await page.locator("[data-id=room][data-value=living][data-level='2']").click()
+    await page.locator("[data-id=save]").click()
+    await page.locator("[data-id=preview]:not(:disabled)").click()
+    await page.locator("[data-do=floor][data-id=ground]").click()
+    await shot("view-as")
+    await page.locator("[data-do=stop-preview]").click()
+    if size == "phone":
+        await page.locator("[data-id=back]").click()
+    await page.locator("[data-id=undo]").click()
+    await page.wait_for_timeout(1000)
     await page.close()
 
 

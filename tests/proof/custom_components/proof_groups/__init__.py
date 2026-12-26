@@ -6,9 +6,6 @@ Home Assistant has no screen or command for this, so it uses internal code.
 from homeassistant.auth.models import Group
 from homeassistant.auth.permissions import POLICY_SCHEMA
 from homeassistant.components import websocket_api
-from homeassistant.core import callback
-
-from . import gate
 
 
 @websocket_api.websocket_command({"type": "proof_groups/set", "user": str, "policy": dict})
@@ -23,30 +20,7 @@ async def ws_set(hass, connection, msg):
     connection.send_result(msg["id"])
 
 
-@websocket_api.websocket_command({"type": "proof_groups/refused"})
-@websocket_api.require_admin
-@callback
-def ws_refused(hass, connection, msg):
-    """What the gate refused."""
-    connection.send_result(msg["id"], sorted(set(gate.refused)))
-
-
 async def async_setup(hass, config):
     """Add the command."""
     websocket_api.async_register_command(hass, ws_set)
-    websocket_api.async_register_command(hass, ws_refused)
-    if (config["proof_groups"] or {}).get("gate"):
-        gate.add(hass)
-
-        # Locked while Home Assistant is off, and open again only when the gate is there.
-        # So when our code does not load, a restricted person cannot get in at all.
-        async def lock(_event):
-            for user in await hass.auth.async_get_users():
-                if gate.restricted(user):
-                    await hass.auth._store.async_deactivate_user(user)  # does not log out, unlike hass.auth
-
-        hass.bus.async_listen_once("homeassistant_stop", lock)
-        for user in await hass.auth.async_get_users():
-            if gate.restricted(user):
-                await hass.auth.async_update_user(user, is_active=True)
     return True

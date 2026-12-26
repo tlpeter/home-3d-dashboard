@@ -5,7 +5,6 @@ Usage: python tests/proof/try_permissions.py
 """
 
 import asyncio
-import base64
 import json
 from pathlib import Path
 import shutil
@@ -18,10 +17,10 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from ha_server import CommandError, Server  # noqa: E402
 
 MAY_CONTROL, MAY_SEE, SECRET = "light.bed_light", "light.ceiling_lights", "light.kitchen_lights"
+ACCESS = {"role": "own", "pages": ["house"], "rooms": {"living": 2}, "types": {}, "devices": {MAY_CONTROL: 2, MAY_SEE: 1}}
 POLICY = {"entities": {"entity_ids": {MAY_CONTROL: {"read": True, "control": True}, MAY_SEE: {"read": True}}}}
 EXTRA = """
 proof_groups:
-  gate: %s
 recorder:
 history:
 logbook:
@@ -40,6 +39,14 @@ scene:
     entities:
       light.kitchen_lights: "off"
 automation:
+  - id: events
+    alias: Events
+    triggers:
+      - {trigger: event, event_type: toggle_secret}
+      - {trigger: tag, tag_id: secret}
+    actions:
+      - action: light.toggle
+        target: {entity_id: light.kitchen_lights}
   - id: proof
     alias: Proof
     triggers: []
@@ -115,11 +122,13 @@ async def listen(ws, seconds=1.5):
 
 
 async def run(mode):
-    """mode: normal (an ordinary user), rules (only the policy) or gate (policy and gate)."""
+    """mode: normal (an ordinary user), rules (only the policy) or staff (our own Staff page)."""
     folder = Path(tempfile.mkdtemp())
     server = Server(folder)
     shutil.copytree(Path(__file__).parent / "custom_components", folder / "custom_components")
-    server.extra = EXTRA % ("true" if mode == "gate" else "false", folder / "touched")
+    (folder / "media").mkdir()
+    (folder / "media" / "secret.txt").write_text("top secret")
+    server.extra = EXTRA % (folder / "touched")
     await server.start()
     p = Proof(server)
     try:
@@ -128,7 +137,12 @@ async def run(mode):
             place = 12.34
             users = await admin.call("config/auth/list")
             user = next(u for u in users if u["name"] == "Test User")
-            await admin.call("proof_groups/set", user=user["id"], policy={"entities": True} if mode == "normal" else POLICY)
+            if mode == "staff":
+                await server.add_dashboard()
+                await admin.call("home_3d_dashboard/staff_save", user=user["id"], access=ACCESS)
+                await server.login()  # a person is logged out when the access starts
+            else:
+                await admin.call("proof_groups/set", user=user["id"], policy={"entities": True} if mode == "normal" else POLICY)
             devices = {e["entity_id"]: e for e in await admin.call("config/entity_registry/list")}
             await admin.call("call_service", domain="light", service="turn_on", service_data={"entity_id": [SECRET, MAY_SEE, MAY_CONTROL]})
         await asyncio.sleep(1)
@@ -156,7 +170,7 @@ async def run(mode):
         await p.act("control the lamp that may only be seen", lambda: service("light", "turn_off", entity_id=MAY_SEE), MAY_SEE)
 
         # --- seeing
-        now, day = "2020-01-01T00:00:00+00:00", "2020-01-01T00:00:00+00:00"
+        now = "2020-01-01T00:00:00+00:00"
         import datetime as dt
         now = (dt.datetime.now(dt.UTC) - dt.timedelta(minutes=10)).isoformat()
         await p.see("ws get_states", lambda: ws("get_states"))
@@ -198,6 +212,10 @@ async def run(mode):
         await p.see("ws camera/stream", lambda: ws("camera/stream", entity_id="camera.demo_camera"), ("url",))
         await p.see("media browser", lambda: ws("media_source/browse_media", media_content_id="media-source://camera"), ("camera.demo_camera",))
         await p.see("media browser root", lambda: ws("media_source/browse_media", media_content_id=""), ("media-source://",))
+        await p.see("file in the media folder", lambda: p.rest("GET", "/media/local/secret.txt"), ("top secret",))
+        await p.see("staff page", lambda: ws("home_3d_dashboard/staff"), ("Test Admin",))
+        await p.see("house of somebody else", lambda: ws("home_3d_dashboard/house", as_user=user["id"]), ("Kitchen",))
+        await p.see("own house has closed names", lambda: ws("home_3d_dashboard/house"), ("Kitchen", SECRET))
         await p.see("weather forecast", lambda: stream("weather/subscribe_forecast", entity_id="weather.demo_weather_north", forecast_type="daily"), ("temperature",))
         await p.see("to-do list", lambda: ws("shopping_list/items"), ("[",))
         await p.see("ws energy/get_prefs", lambda: ws("energy/get_prefs"), ("energy_sources",))
@@ -210,6 +228,7 @@ async def run(mode):
         await p.see("ws get_config", lambda: ws("get_config"), (f'"latitude":{place}', f'"latitude": {place}'))
 
         # --- control
+        await p.act("give yourself more access", lambda: ws("home_3d_dashboard/staff_save", user=user["id"], access=None))
         await p.act("ws light.toggle", lambda: service("light", "toggle", entity_id=SECRET))
         await p.act("ws light.toggle, mixed list", lambda: service("light", "toggle", entity_id=[MAY_CONTROL, SECRET]))
         await p.act("ws light.toggle, all", lambda: service("light", "toggle", entity_id="all"))
@@ -253,6 +272,20 @@ async def run(mode):
         await p.act("phone app: call service", lambda: app("call_service", {"domain": "light", "service": "toggle", "service_data": {"entity_id": SECRET}}))
         await p.see("phone app: template", lambda: app("render_template", {"a": {"template": "{{ states." + SECRET + ".entity_id }}"}}))
         s = await p.state()
+        await p.act("phone app: fire event", lambda: app("fire_event", {"event_type": "toggle_secret", "event_data": {}}))
+        await p.act("phone app: scan a tag", lambda: app("scan_tag", {"tag_id": "secret"}))
+        await p.see("phone app: live camera", lambda: app("stream_camera", {"camera_entity_id": "camera.demo_camera"}), ("mjpeg_path",))
+        await p.see("phone app: zones", lambda: app("get_zones", {}), ("latitude",))
+        async def encrypted():
+            """The app hides the kind of its message, so the gate must look inside."""
+            from nacl.encoding import Base64Encoder
+            from nacl.secret import SecretBox
+            _, body = await p.rest("POST", "/api/mobile_app/registrations", json={"device_id": "proofenc", "app_id": "proof", "app_name": "Proof", "app_version": "1", "device_name": "Proof", "manufacturer": "x", "model": "x", "os_name": "x", "os_version": "1", "supports_encryption": True})
+            data = json.loads(body)
+            box = SecretBox(bytes.fromhex(data["secret"]))
+            text = json.dumps({"domain": "light", "service": "toggle", "service_data": {"entity_id": SECRET}}).encode()
+            return await p.rest("POST", f"/api/webhook/{data['webhook_id']}", None, json={"type": "call_service", "encrypted": True, "encrypted_data": box.encrypt(text, encoder=Base64Encoder).decode()})
+        await p.act("phone app: encrypted call service", encrypted)
         await p.act("phone app: conversation", lambda: app("conversation_process", {"text": f"turn {'off' if s == 'on' else 'on'} the kitchen lights", "language": "en"}))
 
         await p.act("helper (input_boolean)", lambda: service("input_boolean", "toggle", entity_id="input_boolean.helper"), "input_boolean.helper")
@@ -273,21 +306,22 @@ async def run(mode):
         except CommandError as err:
             p.row("see", "own long token gives more access", False, err.args)
 
-        # --- does it stay after a restart, also when our code is gone?
+        # --- does it stay after a restart?
         await asyncio.sleep(2)
         server.stop()
         shutil.rmtree(folder / "custom_components" / "proof_groups")
-        text = (folder / "configuration.yaml").read_text().replace("proof_groups:\n  gate: true\n", "").replace("proof_groups:\n  gate: false\n", "")
+        text = (folder / "configuration.yaml").read_text().replace("proof_groups:\n", "")
         (folder / "configuration.yaml").write_text(text)
         await server.again()
-        p.row("see", "after a restart without our code", len(json.loads((await p.rest("GET", "/api/states"))[1])) != 2, (await p.rest("GET", "/api/states"))[1][:80])
+        status, body = await p.rest("GET", "/api/states")
+        p.row("see", "after a restart", status == 200 and len(json.loads(body)) != 2, status)
     finally:
         server.stop()
     return p.rows
 
 
 async def main():
-    results = {mode: await run(mode) for mode in ("normal", "rules", "gate")}
+    results = {mode: await run(mode) for mode in ("normal", "rules", "staff")}
     for kind in ("allowed", "see", "control"):
         print(f"\n{kind.upper():48}{'normal user':14}{'only rules':14}rules + gate")
         for i, (k, name, _, _) in enumerate(results["rules"]):
@@ -298,11 +332,11 @@ async def main():
                 else:
                     print(f"  {name:46}{'possible' if cells[0] else '(not shown)':14}{'LEAK' if cells[1] else 'closed':14}{'LEAK' if cells[2] else 'closed'}")
     print("\nNotes for what an ordinary user could not do either, and for leaks behind the gate:")
-    for i, row in enumerate(results["gate"]):
+    for i, row in enumerate(results["staff"]):
         if row[0] != "allowed" and not results["normal"][i][2]:
             print("  normal:", row[1], "|", results["normal"][i][3])
         if row[2]:
-            print("  gate:", row[1], "|", row[3])
+            print("  staff:", row[1], "|", row[3])
 
 
 async def ws_conversation(server, text):
