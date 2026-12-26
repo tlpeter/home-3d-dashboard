@@ -14,7 +14,7 @@ LIMIT = 1000.0  # metres
 ENTITY = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 PATTERN = re.compile(r"^[a-z0-9_*]+\.[a-z0-9_*]+$")
 IMAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*\.(jpg|jpeg|png|webp)$")
-FLOORINGS = ("wood", "tile", "stone", "carpet")
+FLOORINGS = ("wood", "tile", "white_tile", "stone", "carpet")
 OUTSIDE = "outside"
 
 
@@ -84,6 +84,8 @@ def check_house(data: Any) -> dict[str, Any]:
     if not rooms:
         raise HouseError('"rooms" needs at least one room.')
     _unique(rooms, "rooms")
+    room_ids = {room["id"] for room in rooms}
+    places = floor_ids | {OUTSIDE}
 
     return {
         "version": 1,
@@ -108,7 +110,15 @@ def check_house(data: Any) -> dict[str, Any]:
                 "open": _yes_no(item, "open", where, False),
                 "background": _yes_no(item, "background", where, False),
                 "walls": _colour(item, "walls", where, "#8a5341"),
-                "roof": _colour(item, "roof", where, "#34373c"),
+                "roof": (
+                    "photo"
+                    if item.get("roof") == "photo"
+                    else _colour(item, "roof", where, "#34373c")
+                ),
+                "material": _choice(
+                    item, "material", where, ("brick", "wood", "plaster"), "brick"
+                ),
+                "window_room": _room(item, "window_room", where, room_ids),
             }
             for item, where in _items(data, "blocks")
         ],
@@ -143,15 +153,52 @@ def check_house(data: Any) -> dict[str, Any]:
             }
             for item, where in _items(data, "fences")
         ],
-        "cameras": _cameras(data),
+        "partitions": [
+            {
+                "floor": _choice(item, "floor", where, floor_ids),
+                "points": _line(item.get("points"), f"{where}, points"),
+            }
+            for item, where in _items(data, "partitions")
+        ],
+        "chimneys": [
+            {
+                "x": _number(item, "x", where),
+                "y": _number(item, "y", where),
+                "top": _number(item, "top", where, low=1),
+                "width": _number(item, "width", where, 0.6, low=0.1),
+                "color": _colour(item, "color", where, "#8a5341"),
+            }
+            for item, where in _items(data, "chimneys")
+        ],
+        "lamps": [
+            {
+                "room": _room(item, "room", where, room_ids, needed=True),
+                "x": _number(item, "x", where),
+                "y": _number(item, "y", where),
+                "height": _number(item, "height", where, 2.2, low=0.1),
+                "radius": _number(item, "radius", where, 2.5, low=0.5),
+            }
+            for item, where in _items(data, "lamps")
+        ],
+        "light_strings": [
+            {
+                "room": _room(item, "room", where, room_ids, needed=True),
+                "points": _line(item.get("points"), f"{where}, points"),
+                "height": _number(item, "height", where, 3, low=0.1),
+            }
+            for item, where in _items(data, "light_strings")
+        ],
+        "cameras": _cameras(data, room_ids),
         "furniture": [
             {
                 "type": _text(item, "type", where),
-                "floor": _choice(item, "floor", where, floor_ids),
+                "floor": _choice(item, "floor", where, places),
                 "x": _number(item, "x", where),
                 "y": _number(item, "y", where),
-                "width": _number(item, "width", where, low=0.1),
-                "depth": _number(item, "depth", where, low=0.1),
+                "width": _number(item, "width", where, low=0.05),
+                "depth": _number(item, "depth", where, low=0.05),
+                "height": _number(item, "height", where, 0.8, low=0.05),
+                "color": _colour(item, "color", where, "#8a6442"),
                 "rotation": _number(item, "rotation", where, 0),
             }
             for item, where in _items(data, "furniture")
@@ -161,6 +208,7 @@ def check_house(data: Any) -> dict[str, Any]:
                 "x": _number(item, "x", where),
                 "y": _number(item, "y", where),
                 "height": _number(item, "height", where, 6, low=0.5),
+                "kind": _choice(item, "kind", where, ("round", "tall"), "round"),
             }
             for item, where in _items(data, "trees")
         ],
@@ -171,7 +219,16 @@ def check_house(data: Any) -> dict[str, Any]:
 _NEEDED = object()
 
 
-def _cameras(data: dict[str, Any]) -> list[dict[str, Any]]:
+def _room(
+    item: dict[str, Any], key: str, where: str, room_ids: set[str], needed: bool = False
+) -> str | None:
+    value = _text(item, key, where, _NEEDED if needed else None)
+    if value is not None and value not in room_ids:
+        raise HouseError(f'{where}: "{key}" must be the id of a room.')
+    return value
+
+
+def _cameras(data: dict[str, Any], room_ids: set[str]) -> list[dict[str, Any]]:
     result = []
     for item, where in _items(data, "cameras"):
         entity = _text(item, "entity", where, None)
@@ -187,6 +244,7 @@ def _cameras(data: dict[str, Any]) -> list[dict[str, Any]]:
                 "height": _number(item, "height", where, 2.5, low=0),
                 "direction": _number(item, "direction", where, 0),
                 "range": _number(item, "range", where, 10, low=1),
+                "lamp_room": _room(item, "lamp_room", where, room_ids),
             }
         )
     _unique(result, "cameras")

@@ -74,6 +74,8 @@ def test_direction_of_corners_does_not_matter():
         (changed("fences", value=[{"points": [[0, 0]]}]), "2 to 100"),
         (changed("cameras", value=[{"id": "a", "name": "A", "x": 0, "y": 0, "entity": "light.a"}]), "must be a camera"),
         (changed("types", value="light"), '"types"'),
+        (changed("lamps", value=[{"room": "attic", "x": 0, "y": 0}]), "id of a room"),
+        (changed("blocks", value=[{"rect": [0, 0, 5, 5], "eave": 2, "ridge": 3, "roof": "grey"}]), "colour"),
     ],
 )
 def test_mistakes_are_explained(data, text):

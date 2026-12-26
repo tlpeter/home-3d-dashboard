@@ -6,10 +6,13 @@ First version that can be installed. Only admins can open it.
 
 - The 3D house is drawn from a house file, with a made-up example house.
 - **House** page: turn the house, choose a floor, tap a room and control what is in it.
+- Climate, Cameras, Music and Outside pages: one kind of device, or everything outside, per room.
+- English and Dutch, in the language of Home Assistant.
 - **Rooms** page: all rooms with their lights and temperature, also when 3D does not work.
 - Rooms get their devices from the areas in Home Assistant.
 - Lights, climate, blinds, music, fans, valves and switches can be controlled. Garage doors, gates, doors, locks, and water and gas valves are only shown.
-- Outside: a photo of the ground, fences, hedges, sheds, neighbours and cameras. Tap a camera to see its picture and which way it looks.
+- Outside: a photo of the ground, fences, hedges, sheds, neighbours, chimneys and cameras. Outdoor lamps, floodlights and light strings shine when they are on.
+- Tap a camera to see its picture and which way it looks.
 - The photo and the house file are only sent to an admin who is logged in.
 - Choose which kinds of devices are shown, and leave out technical ones.
 - A mistake in the house file is explained on the screen.

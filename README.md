@@ -8,6 +8,8 @@ A Home Assistant dashboard with a 3D model of your home, and a **Staff page** wh
 
 - **3D house**: turn it, choose a floor and tap a room.
 - **Rooms**: the same rooms without 3D, for a device that cannot show it.
+- **Climate, Cameras, Music and Outside**: pages with one kind of device, or everything outside.
+- **English and Dutch**, in the language of Home Assistant.
 - **Control**: lights, climate, blinds, music, fans, valves and switches. Garage doors, gates, doors, locks, and water and gas valves are only shown.
 - **Outside**: a photo of the ground, fences, sheds and cameras. A camera picture is renewed every ten seconds; tap it for live view.
 - **Your own house**: from a [house file](HOUSE_FILE.md). Rooms get their devices from the areas in Home Assistant.
@@ -29,7 +31,7 @@ To undo: delete the integration on the same page, remove the folder `custom_comp
 ## What it will do
 
 - **3D house**: turn the house, choose a floor and tap a room to see and control what is in it.
-- **Pages**: House, Rooms, Climate, Energy, Cameras, Music, Outside and Staff.
+- **Pages**: Energy and Staff, next to the pages that already work.
 - **Staff page**: give each person access per page, per room and per device.
 - **Tablet and phone**: made for a wall tablet, and usable on a phone.
 
@@ -79,7 +81,7 @@ Your house file, photos and camera positions stay in your own Home Assistant and
 | 1 | Clickable design | Done |
 | 2 | Base: integration, panel and 3D house | On `dev`, to be tried at home |
 | 3 | Staff page | Open |
-| 4 | Other pages | Open |
+| 4 | Other pages | Climate, Cameras, Music and Outside on `dev`; Energy is open |
 | 5 | Finishing: speed on a tablet, phone layout, documentation | Open |
 
 If phase 0 fails, the approach to permissions changes before the Staff page is built. Until then the dashboard stays for admins only.

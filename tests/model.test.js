@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { translator, words } from "../custom_components/home_3d_dashboard/frontend/words.js";
 import { blockHasFloor, centre, inside, onBlock, roomLook, sortDevices, toBlock, walls } from "../custom_components/home_3d_dashboard/frontend/model.js";
 
 const house = JSON.parse(readFileSync(new URL("../custom_components/home_3d_dashboard/example_house.json", import.meta.url)));
@@ -74,4 +75,13 @@ test("a turned block knows what is on it", () => {
 
 test("a ventilation valve is not a blind", () => {
   assert.equal(roomLook(["cover.v"], state("cover.v", "closed", { device_class: "damper" })).open, 1);
+});
+
+test("every text of the panel has a Dutch translation", () => {
+  const code = readFileSync(new URL("../custom_components/home_3d_dashboard/frontend/panel.js", import.meta.url), "utf8");
+  const used = [...code.matchAll(/\bt\((?:[a-z.]+ \? )?"([^"]+)"(?: : "([^"]+)")?/g)].flatMap(m => [m[1], m[2]]).filter(Boolean);
+  assert.ok(used.length > 40);
+  assert.deepEqual(used.filter(text => !words.nl[text]), []);
+  assert.equal(translator("nl-NL")("Now {t}°", { t: 20 }), "Nu 20°");
+  assert.equal(translator("en")("Lights"), "Lights");
 });

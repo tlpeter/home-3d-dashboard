@@ -9,12 +9,12 @@ export class House3D {
   constructor(canvas, house, on, photo) {
     this.canvas = canvas; this.house = house; this.on = on; this.photo = photo;
     this.view = { floor: "all", selected: null, camera: null };
-    this.looks = {}; this.rooms = {}; this.windows = []; this.pickable = []; this.floors = {}; this.slices = [];
+    this.looks = {}; this.rooms = {}; this.windows = []; this.pickable = []; this.floors = {}; this.slices = []; this.glows = []; this.bulbs = []; this.made = {};
     this.yaw = 0.62; this.pitch = 0.62; this.zoom = 1; this.seed = 7;
     this.calm = matchMedia("(prefers-reduced-motion: reduce)");
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.45;
+    this.renderer.toneMappingExposure = 1.15;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -24,8 +24,9 @@ export class House3D {
     this.makeMaterials(); this.makeLight(); this.makeGround();
     house.floors.forEach(f => this.makeFloor(f));
     house.blocks.forEach(b => this.makeBlock(b));
-    this.makeFences(); this.makeOutside(); this.makeCameras();
-    this.outline = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: "#ff6a2b" }));
+    house.furniture.filter(f => f.floor === "outside").forEach(f => this.furnish(this.scene, f, 0));
+    this.makeFences(); this.makeOutside(); this.makeCameras(); this.makeLamps();
+    this.outline = new T.Group(); this.marker = new T.MeshBasicMaterial({ color: "#ff6a2b", depthTest: false, transparent: true, toneMapped: false });
     this.scene.add(this.outline);
     this.listen();
     this.apply(); this.now = this.goal();
@@ -39,54 +40,90 @@ export class House3D {
     draw(c.getContext("2d"), size);
     const t = new T.CanvasTexture(c);
     t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 4;
-    if (metres) t.repeat.set(1 / metres, 1 / metres);
+    if (metres) t.repeat.set(1 / (metres[0] || metres), 1 / (metres[1] || metres));
     return t;
   }
 
+  /* A colour, a bit lighter or darker. */
+  tone(color, times = 1, chance = 0) {
+    const n = parseInt(color.slice(1), 16), k = times * (1 + (this.random() - 0.5) * chance);
+    return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map(v => Math.min(255, v * k) | 0)})`;
+  }
+
+  /* Bricks, planks and roof tiles in the colour of the house file. */
+  surface(kind, color) {
+    const key = kind + color; if (this.made[key]) return this.made[key];
+    if (kind === "plaster") return (this.made[key] = this.make(color));
+    const draw = {
+      brick: (g, s) => {
+        g.fillStyle = "#8d8279"; g.fillRect(0, 0, s, s);
+        for (let r = 0; r < 26; r++) for (let i = -1; i < 9; i++) { g.fillStyle = this.tone(color, [1, 0.88, 1.12, 0.8][this.random() * 4 | 0], 0.22); g.fillRect(i * 64 + (r % 2 ? 32 : 0) + 1.5, r * 19.7 + 1.5, 61, 16.6); }
+      },
+      wood: (g, s) => {
+        const h = s / 8;
+        for (let i = 0; i < 8; i++) {
+          g.fillStyle = this.tone(color, i % 2 ? 1 : 0.88, 0.16); g.fillRect(0, i * h, s, h); g.strokeStyle = "rgba(0,0,0,.12)";
+          for (let k = 0; k < 4; k++) { const y = i * h + this.random() * h; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(s * 0.3, y + 5, s * 0.6, y - 5, s, y); g.stroke(); }
+          g.fillStyle = "rgba(0,0,0,.4)"; g.fillRect(0, i * h, s, 5);
+        }
+      },
+      roof: (g, s) => {
+        const q = s / 8;
+        for (let r = 0; r < 8; r++) for (let i = 0; i < 8; i++) {
+          const a = g.createLinearGradient(i * q, 0, i * q + q, 0); a.addColorStop(0, this.tone(color, 0.6)); a.addColorStop(0.45, this.tone(color, 1.3, 0.16)); a.addColorStop(1, this.tone(color, 0.5));
+          g.fillStyle = a; g.fillRect(i * q, r * q, q, q); g.fillStyle = "rgba(0,0,0,.5)"; g.fillRect(i * q, r * q + q * 0.87, q, q * 0.13);
+        }
+      },
+    }[kind], map = this.picture(512, draw, { brick: 1.9, wood: 1.6, roof: [1.8, 2.2] }[kind]);
+    return (this.made[key] = this.make("#ffffff", { map, bumpMap: map, bumpScale: kind === "roof" ? 2 : 1, roughness: kind === "roof" ? 0.7 : 0.85 }));
+  }
+
   makeMaterials() {
-    const shade = a => { const k = 255 * (1 - a * this.random()) | 0; return `rgb(${k},${k},${k})`; };
-    /* Grey patterns: the colour itself comes from the house file. */
-    this.brick = this.picture(256, (g, s) => {
-      g.fillStyle = "#d8d3cc"; g.fillRect(0, 0, s, s);
-      for (let r = 0; r < 16; r++) for (let i = -1; i < 5; i++) { g.fillStyle = shade(0.24); g.fillRect(i * 64 + (r % 2) * 32 + 1, r * 16 + 1, 62, 14); }
-    }, 1);
-    this.tiles = this.picture(256, (g, s) => {
-      for (let r = 0; r < 8; r++) for (let i = 0; i < 8; i++) {
-        const a = g.createLinearGradient(i * 32, 0, i * 32 + 32, 0);
-        a.addColorStop(0, "#999"); a.addColorStop(0.4, shade(0.15)); a.addColorStop(1, "#777");
-        g.fillStyle = a; g.fillRect(i * 32, r * 32, 32, 32); g.fillStyle = "rgba(0,0,0,.45)"; g.fillRect(i * 32, r * 32 + 28, 32, 4);
-      }
-    }, 2);
     const square = (base, line) => (g, s) => {
       g.fillStyle = line; g.fillRect(0, 0, s, s);
       for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = base; g.fillRect(i * 64 + 1.5, j * 64 + 1.5, 61, 61); g.fillStyle = `rgba(0,0,0,${0.07 * this.random()})`; g.fillRect(i * 64, j * 64, 64, 64); }
     };
     this.flooring = {
-      wood: this.picture(256, (g, s) => {
-        for (let i = 0; i < 8; i++) for (let j = -1; j < 3; j++) {
-          g.fillStyle = ["#b08a5e", "#a17a50", "#a98359"][this.random() * 3 | 0]; g.fillRect(j * 128 + (i % 3) * 43, i * 32, 127, 31);
+      wood: this.picture(512, (g, s) => {
+        const h = s / 10;
+        for (let i = 0; i < 10; i++) for (let x = -this.random() * 250; x < s;) {
+          const long = 190 + this.random() * 160; g.fillStyle = this.tone(this.random() < 0.5 ? "#b08a5e" : "#a07a50", 1, 0.16); g.fillRect(x, i * h, long, h); g.strokeStyle = "rgba(0,0,0,.1)";
+          for (let k = 0; k < 4; k++) { const y = i * h + this.random() * h; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + 80, y + 4, x + 150, y - 4, x + long, y + 2); g.stroke(); }
+          g.fillStyle = "rgba(0,0,0,.4)"; g.fillRect(x, i * h, 2, h); g.fillRect(x, i * h, long, 2); x += long;
         }
-      }, 1.6),
+      }, 2.2),
       tile: this.picture(256, square("#b8b5ae", "#8f8c87"), 2.4),
+      white_tile: this.picture(256, square("#d8d6d1", "#a5a29c"), 2.4),
       stone: this.picture(256, square("#8f8d89", "#7d7b77"), 6),
       carpet: this.picture(128, (g, s) => { g.fillStyle = "#8b8790"; g.fillRect(0, 0, s, s); for (let i = 0; i < 2500; i++) { g.fillStyle = this.random() < 0.5 ? "#7d7982" : "#99959e"; g.fillRect(this.random() * s, this.random() * s, 2, 2); } }, 1),
     };
+    const leaves = this.picture(256, (g, s) => {
+      g.fillStyle = "#8b9a7a"; g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 2600; i++) { g.fillStyle = this.tone(["#6f8060", "#b9c8a2", "#dfe8c8", "#5a6a4c"][this.random() * 4 | 0], 1, 0.2); g.beginPath(); g.ellipse(this.random() * s, this.random() * s, 5, 2.6, this.random() * 3, 0, 7); g.fill(); }
+    }); leaves.repeat.set(2, 2);
+    const slats = this.picture(128, (g, s) => { for (let i = 0; i < 16; i++) { g.fillStyle = "#b9bcc0"; g.fillRect(0, i * 8, s, 8); g.fillStyle = "#6d7176"; g.fillRect(0, i * 8 + 6, s, 2); } }, 0.9);
+    this.windowLight = this.picture(128, (g, s) => {
+      const a = g.createRadialGradient(64, 40, 6, 64, 60, 90); a.addColorStop(0, "#fff0cc"); a.addColorStop(0.5, "#ffc878"); a.addColorStop(1, "#c87a35"); g.fillStyle = a; g.fillRect(0, 0, s, s);
+      g.fillStyle = "rgba(120,62,25,.5)"; for (const x of [0, 104]) for (let i = 0; i < 4; i++) g.fillRect(x + i * 6, 0, 4, s);
+      g.fillStyle = "rgba(70,35,15,.45)"; g.fillRect(24, 96, 80, 32);
+    });
+    this.glowing = this.picture(128, (g, s) => { const a = g.createRadialGradient(64, 64, 0, 64, 64, 64); a.addColorStop(0, "rgba(255,205,135,1)"); a.addColorStop(0.4, "rgba(255,160,80,.42)"); a.addColorStop(1, "rgba(255,130,50,0)"); g.fillStyle = a; g.fillRect(0, 0, s, s); });
     const m = (color, extra) => new T.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
     this.m = {
-      white: m("#e9e6df"), dark: m("#2b2d31"), door: m("#35383d"), zinc: m("#8d9298", { roughness: 0.5 }), slat: m("#b4b7bb", { roughness: 0.6 }),
-      wood: m("#8a6442"), light: m("#dfdbd2"), cloth: m("#6f7781"), rust: m("#b56238"), black: m("#1d1f22"), leaf: m("#5d7048"), leaf2: m("#6f8052"), bark: m("#5a4636"),
+      white: m("#e9e6df"), dark: m("#2b2d31"), door: m("#35383d"), zinc: m("#8d9298", { roughness: 0.5 }), slat: m("#ffffff", { map: slats, roughness: 0.6 }), stone: m("#8f8d89"),
+      wood: m("#8a6442"), light: m("#dfdbd2"), cloth: m("#6f7781"), rust: m("#b56238"), black: m("#1d1f22"), leaf: m("#4a6a3a", { map: leaves }), leaf2: m("#5c7c45", { map: leaves }), hedge: m("#466339", { map: leaves }), bark: m("#5a4636"),
     };
     this.make = m;
   }
 
   makeLight() {
-    this.scene.add(new T.HemisphereLight(0xc9d0de, 0x6a5f54, 2.4));
-    const sun = new T.DirectionalLight(0xffe6cf, 2.9), c = this.bounds();
+    this.scene.add(new T.HemisphereLight(0xa9bbe0, 0x5a4a3a, 2.5));
+    const sun = new T.DirectionalLight(0xffcfa3, 3.1), c = this.bounds();
     sun.position.set(c.x - 24, 30, c.z + 22); sun.target.position.set(c.x, 0, c.z);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
     const r = c.radius + 8; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 130 });
     this.scene.add(sun, sun.target);
-    const fill = new T.DirectionalLight(0xb3bccd, 1.2); fill.position.set(c.x + 12, 8, c.z - 10); this.scene.add(fill);
+    const fill = new T.DirectionalLight(0x8fa6d0, 1.6); fill.position.set(c.x + 12, 8, c.z - 10); this.scene.add(fill);
   }
 
   bounds(points) {
@@ -105,7 +142,7 @@ export class House3D {
     const [w, d] = real ? ground.size : [2 * r, 2 * r], [x, z] = real ? ground.center : [c.x, c.z];
     let map;
     if (real) {
-      map = new T.TextureLoader().load(this.photo, () => this.ask()); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
+      map = new T.TextureLoader().load(this.photo, () => this.ask()); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8; this.groundMap = map;
     } else {
       map = this.picture(256, (g, s) => { g.fillStyle = "#4a5638"; g.fillRect(0, 0, s, s); for (let i = 0; i < 5000; i++) { g.fillStyle = ["#424e32", "#525f3d", "#59663f"][this.random() * 3 | 0]; g.fillRect(this.random() * s, this.random() * s, 2, 3); } });
       map.repeat.set(r / 2, r / 2);
@@ -118,19 +155,27 @@ export class House3D {
     const o = new T.Mesh(new T.PlaneGeometry(w, d), this.make("#fff", { map, alphaMap: fade, transparent: true, roughness: 1 }));
     o.rotation.x = -PI / 2; o.position.set(x, -0.02, z); o.receiveShadow = true; o.renderOrder = -1; this.scene.add(o);
     const trees = this.house.trees; if (!trees.length) return;
-    const ball = new T.IcosahedronGeometry(1, 1), q = new T.Quaternion(), still = new T.Quaternion(), leaves = [[], []], trunks = [];
-    const at = (x, y, z, turn, sx, sy, sz) => new T.Matrix4().compose(new T.Vector3(x, y, z), turn, new T.Vector3(sx, sy, sz));
+    const crowns = [this.crown(14, 10), this.crown(14, 10), this.crown(14, 10), this.crown(8, 6)], lots = [[], [], [], []], trunks = [], still = new T.Quaternion();
     for (const t of trees) {
-      const h = t.height, crown = Math.min(3.6, h * 0.28), far = Math.hypot(t.x - c.x, t.y - c.z) > c.radius * 3, n = far ? 9 : 46, big = far ? 1.4 : 0.8;
-      trunks.push(at(t.x, h * 0.25, t.y, still, h / 6, h * 0.5, h / 6));
-      for (let k = 0; k < n; k++) {
-        const a = this.random() * 2 * PI, up = this.random() * 2 - 1, d = crown * 0.85 * Math.sqrt((1 - up * up) * this.random()), s = crown * (0.26 + this.random() * 0.2) * big;
-        leaves[k % 2].push(at(t.x + Math.cos(a) * d, h * 0.66 + up * h * 0.25, t.y + Math.sin(a) * d, q.setFromEuler(new T.Euler(a, a * 2, 0)), s, s, s));
+      const h = t.height, tall = t.kind === "tall", wide = Math.min(3.6, h * (tall ? 0.3 : 0.27)), far = Math.hypot(t.x - c.x, t.y - c.z) > c.radius * 3.4, n = far ? 6 : tall ? 22 : 15;
+      trunks.push(new T.Matrix4().compose(new T.Vector3(t.x, h * 0.25, t.y), still, new T.Vector3(h * 0.022, h * 0.5, h * 0.022)));
+      for (let i = 0; i < n; i++) {
+        const u = (i + 0.5) / n, y = (tall ? 0.14 + 0.8 * u : 0.36 + 0.58 * u) * h, w = tall ? wide * (1.05 - 0.75 * u) : wide * Math.sin(PI * (0.18 + 0.72 * u)), a = i * 2.4;
+        lots[far ? 3 : tall ? 1 : i % 2 ? 0 : 2].push(this.leaf(t.x + Math.cos(a) * w * 0.62, y, t.y + Math.sin(a) * w * 0.62, far ? w * 0.8 + 0.4 : w * 0.62 + 0.22));
       }
     }
-    this.many(ball, this.m.leaf, leaves[0]); this.many(ball, this.m.leaf2, leaves[1]);
-    this.many(new T.CylinderGeometry(0.1, 0.16, 1, 7), this.m.bark, trunks);
+    [this.m.leaf2, this.m.hedge, this.m.leaf, this.m.leaf].forEach((m, i) => this.many(crowns[i], m, lots[i]));
+    this.many(new T.CylinderGeometry(0.6, 1, 1, 7), this.m.bark, trunks);
   }
+
+  /* An uneven ball of leaves. */
+  crown(across, down) {
+    const g = new T.SphereGeometry(1, across, down), a = g.attributes.position, f = this.random() * 9;
+    if (across > 8) for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i), k = 1 + 0.09 * Math.sin(x * 9 + f) * Math.cos(z * 8 + f) + 0.06 * Math.sin(y * 13); a.setXYZ(i, x * k, y * k, z * k); }
+    g.computeVertexNormals(); return g;
+  }
+
+  leaf(x, y, z, size) { return new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(this.random() * 3, this.random() * 3, 0)), new T.Vector3(size, size, size)); }
 
   many(geometry, material, places) {
     if (!places.length) return;
@@ -139,16 +184,13 @@ export class House3D {
   }
 
   makeFences() {
-    const hedge = [], q = new T.Quaternion();
+    const hedge = [];
     for (const f of this.house.fences) {
       const m = this.make(f.color);
       for (let i = 1; i < f.points.length; i++) {
         const [ax, ay] = f.points[i - 1], [bx, by] = f.points[i], long = Math.hypot(bx - ax, by - ay); if (long < 0.05) continue;
         if (f.style === "hedge") {
-          for (let k = 0; k < long * 2; k++) {
-            const t = k / (long * 2), s = 0.42 + this.random() * 0.2;
-            for (let y = 0.3; y < f.height; y += 0.5) hedge.push(new T.Matrix4().compose(new T.Vector3(ax + (bx - ax) * t + (this.random() - 0.5) * 0.25, y, ay + (by - ay) * t + (this.random() - 0.5) * 0.25), q, new T.Vector3(s, s, s)));
-          }
+          for (let k = 0; k < long * 1.7; k++) { const t = k / (long * 1.7); hedge.push(this.leaf(ax + (bx - ax) * t + (this.random() - 0.5) * 0.3, f.height * (0.5 + this.random() * 0.3), ay + (by - ay) * t, f.height * (0.5 + this.random() * 0.14))); }
           continue;
         }
         const g = new T.Group(), n = Math.max(1, Math.round(long / 2.4)); this.scene.add(g);
@@ -158,7 +200,7 @@ export class House3D {
         for (const y of [0.45, 0.9]) this.box(g, m, long, 0.08, 0.05, 0, f.height * y, 0);
       }
     }
-    this.many(new T.IcosahedronGeometry(1, 1), this.m.leaf, hedge);
+    this.many(this.crown(14, 10), this.m.hedge, hedge);
   }
 
   /* Places outside can be tapped. They are not visible themselves. */
@@ -171,6 +213,33 @@ export class House3D {
     }
   }
 
+  /* Light on the ground. It is as bright as the lights of its room. */
+  pool(room, x, z, w, d, turn = 0, parent = this.scene) {
+    const o = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ map: this.glowing, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
+    const g = new T.Group(); g.position.set(x, 0.07, z); g.rotation.y = turn; o.rotation.x = -PI / 2; g.add(o); parent.add(g); this.glows.push({ room, m: o.material }); return o;
+  }
+
+  bulb(room, parent, w, h, d, x, y, z) {
+    const o = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshBasicMaterial({ color: "#ffe2ae" })); o.position.set(x, y, z); parent.add(o); this.bulbs.push({ room, o });
+  }
+
+  makeLamps() {
+    for (const l of this.house.lamps) {
+      this.box(this.scene, this.m.dark, 0.09, l.height, 0.09, l.x, l.height / 2, l.y);
+      this.bulb(l.room, this.scene, 0.3, 0.15, 0.3, l.x, l.height, l.y); this.pool(l.room, l.x, l.y, l.radius * 2, l.radius * 2);
+    }
+    this.strings = new T.Group(); this.scene.add(this.strings); // they hang on the house, so not over an open floor
+    for (const l of this.house.light_strings) {
+      const drops = [], still = new T.Quaternion();
+      for (let i = 1; i < l.points.length; i++) {
+        const [ax, ay] = l.points[i - 1], [bx, by] = l.points[i], long = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(long * 6));
+        for (let k = 0; k <= n; k++) drops.push(new T.Matrix4().compose(new T.Vector3(ax + ((bx - ax) * k) / n, l.height - 0.2 - (k % 3) * 0.07, ay + ((by - ay) * k) / n), still, new T.Vector3(1, 1, 1)));
+        this.pool(l.room, (ax + bx) / 2, (ay + by) / 2 + 1, long + 4, 6, -Math.atan2(by - ay, bx - ax), this.strings);
+      }
+      const o = new T.InstancedMesh(new T.CylinderGeometry(0.03, 0.008, 0.3, 5), new T.MeshBasicMaterial({ color: "#ffe3b0" }), drops.length); drops.forEach((d, i) => o.setMatrixAt(i, d)); this.strings.add(o); this.bulbs.push({ room: l.room, o });
+    }
+  }
+
   makeCameras() {
     this.cones = {};
     for (const c of this.house.cameras) {
@@ -178,6 +247,10 @@ export class House3D {
       this.box(g, this.m.white, 0.12, 0.12, 0.3, 0, 0, 0.12); this.box(g, this.m.black, 0.08, 0.08, 0.04, 0, 0, 0.28, false);
       const cone = new T.Mesh(new T.CircleGeometry(c.range, 24, -PI / 2 - 0.6, 1.2), new T.MeshBasicMaterial({ color: "#8fd0ff", transparent: true, opacity: 0.35, depthWrite: false, depthTest: false, toneMapped: false }));
       cone.rotation.x = -PI / 2; cone.position.y = 0.12 - c.height; cone.renderOrder = 8; cone.visible = false; g.add(cone); this.cones[c.id] = cone;
+      if (c.lamp_room) {
+        for (const x of [-0.2, 0.2]) this.bulb(c.lamp_room, g, 0.2, 0.15, 0.05, x, 0.12, 0.2);
+        this.pool(c.lamp_room, c.x, c.y, c.range * 0.95, c.range * 1.15, PI - c.direction * PI / 180).position.z = c.range / 2;
+      }
     }
   }
 
@@ -198,15 +271,20 @@ export class House3D {
   opening(parent, o, x, y, z, turn, height, room) {
     const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = turn; parent.add(g);
     this.box(g, this.m.white, o.width + 0.14, height + 0.1, 0.06, 0, height / 2, 0);
-    if (o.type === "door" && o.width <= 1.3) { this.box(g, this.m.door, o.width, height, 0.06, 0, height / 2, 0.03); return; }
+    if (o.type === "door" && o.width <= 1.3) { this.box(g, this.m.door, o.width, height, 0.06, 0, height / 2, 0.03); if (y < 0.1) this.box(g, this.m.stone, o.width + 0.5, 0.12, 0.6, 0, 0.06, 0.36); return; }
     if (o.type === "garage") { const n = Math.max(1, Math.round(height / 0.45)); for (let i = 0; i < n; i++) this.box(g, this.m.slat, o.width, height / n - 0.02, 0.06, 0, (height * (i + 0.5)) / n, 0.03); return; }
-    const glass = this.make("#18222e", { roughness: 0.15, metalness: 0.3, emissive: "#ffb765", emissiveIntensity: 0 });
+    const glass = this.make("#18222e", { roughness: 0.15, metalness: 0.3, emissive: "#ffffff", emissiveMap: this.pane(o.width, height), emissiveIntensity: 0 });
     this.box(g, glass, o.width, height, 0.04, 0, height / 2, 0.03, false);
     const bars = Math.max(1, Math.round(o.width / 0.9));
     for (let i = 1; i < bars; i++) this.box(g, this.m.white, 0.05, height, 0.05, -o.width / 2 + (o.width * i) / bars, height / 2, 0.04, false);
     const blind = o.blind !== false && this.box(g, this.m.slat, o.width + 0.02, height, 0.04, 0, height / 2, 0.08, false);
+    if (o.sill > 0.1) this.box(g, this.m.stone, o.width + 0.3, 0.07, 0.2, 0, -0.1, 0.06);
+    if (blind) this.box(g, this.m.zinc, o.width + 0.2, 0.17, 0.18, 0, height + 0.1, 0.08);
     this.windows.push({ room, glass, blind, height });
   }
+
+  /* The light behind one window, stretched to its size. */
+  pane(w, h) { const t = this.windowLight.clone(); t.repeat.set(1 / w, 1 / h); return t; }
 
   makeFloor(floor) {
     const g = new T.Group(); this.scene.add(g); this.floors[floor.id] = g;
@@ -216,7 +294,7 @@ export class House3D {
       const o = new T.Mesh(new T.ShapeGeometry(shape), this.roomMaterial(room.id, "floor", "#ffffff", this.flooring[room.flooring]));
       o.rotation.x = -PI / 2; o.position.y = y0 + 0.02; o.receiveShadow = true; o.userData.room = room.id; g.add(o); this.pickable.push(o);
     }
-    const outsideWall = this.make("#8a5341", { map: this.brick });
+    const own = this.house.blocks.find(b => !b.background), outsideWall = this.surface(own?.material || "brick", own?.walls || "#8a5341");
     for (const w of walls(this.house, floor.id)) {
       const turn = -Math.atan2(w.dy, w.dx), inner = this.roomMaterial(w.room, "wall", "#dedad3");
       const part = (from, to, low, high) => {
@@ -238,16 +316,23 @@ export class House3D {
       }
       part(at, w.length, 0, cut);
     }
-    for (const f of this.house.furniture.filter(f => f.floor === floor.id)) {
-      const o = new T.Group(); o.position.set(f.x, y0 + 0.03, f.y); o.rotation.y = -f.rotation * PI / 180; g.add(o);
-      (FURNITURE[f.type] || FURNITURE.cabinet)((key, w, h, d, x, y, z) => this.box(o, this.m[key], w, h, d, x, y + h / 2, z), f.width, f.depth);
+    for (const p of this.house.partitions.filter(p => p.floor === floor.id)) for (let i = 1; i < p.points.length; i++) {
+      const [ax, ay] = p.points[i - 1], [bx, by] = p.points[i], room = rooms.find(r => inside(r.points, (ax + bx) / 2, (ay + by) / 2));
+      this.box(g, room ? this.roomMaterial(room.id, "wall", "#dedad3") : this.m.white, Math.hypot(bx - ax, by - ay), cut, 0.08, (ax + bx) / 2, y0 + cut / 2, (ay + by) / 2).rotation.y = -Math.atan2(by - ay, bx - ax);
     }
+    this.house.furniture.filter(f => f.floor === floor.id).forEach(f => this.furnish(g, f, y0 + 0.03, rooms.find(r => inside(r.points, f.x, f.y))));
+  }
+
+  furnish(parent, f, y0, room) {
+    const o = new T.Group(); o.position.set(f.x, y0, f.y); o.rotation.y = -f.rotation * PI / 180; parent.add(o);
+    const colors = { ...COLORS, own: f.color }, material = key => (room ? this.roomMaterial(room.id, key === "own" ? f.color : key, colors[key]) : this.surface("plaster", colors[key]));
+    (FURNITURE[f.type] || FURNITURE.box)((key, x, y, z, w, h, d) => this.box(o, material(key), w, h, d, x, y + h / 2, z), f.width, f.depth, f.height);
   }
 
   makeBlock(block) {
     const [x1, y1, x2, y2] = block.rect, { eave } = block, t = block.open ? 0 : 0.14, turn = -block.rotation * PI / 180;
     const flat = block.shape === "flat" || block.ridge - eave < 0.05, lean = block.shape === "lean", rise = flat ? 0 : block.ridge - eave;
-    const wall = this.make(block.walls, { map: block.background ? null : this.brick }), roof = this.make(block.roof, { map: this.tiles, roughness: 0.7 });
+    const wall = this.surface(block.material, block.walls), photo = block.roof === "photo" && this.groundMap, roof = this.surface("roof", block.roof === "photo" ? "#4a4642" : block.roof);
     const floors = this.house.floors, parts = [], w = x2 - x1, d = y2 - y1;
     const group = part => { const g = new T.Group(); g.position.set((x1 + x2) / 2, 0, (y1 + y2) / 2); g.rotation.y = turn; this.scene.add(g); parts.push({ g, ...part }); return g; };
     /* One slice of wall per floor, so the upper floors can be taken off. */
@@ -260,6 +345,9 @@ export class House3D {
       if (high - low < 0.05) return;
       const g = group({ level: i }), h = high - low, y = (low + high) / 2;
       for (const s of [-1, 1]) { this.box(g, wall, w + 2 * t, h, t, 0, y, s * (d + t) / 2); this.box(g, wall, t, h, d, s * (w + t) / 2, y, 0); }
+      if (block.window_room && !i) for (const [u, v, a, long] of [[0, d / 2 + t, 0, w], [0, -d / 2 - t, PI, w], [w / 2 + t, 0, PI / 2, d], [-w / 2 - t, 0, -PI / 2, d]]) {
+        if (long > 2) this.opening(g, { type: "window", width: 0.95, sill: 0.95, blind: false }, u, 0.95, v, a, Math.min(0.8, eave - 1.1), block.window_room);
+      }
       if (block.background) return;
       for (const e of walls(this.house, f.id)) if (e.outside) for (const o of e.openings) {
         if (!onBlock(block, o.x, o.y, 0.3)) continue;
@@ -280,19 +368,24 @@ export class House3D {
       for (const s of lean ? [1] : [1, -1]) {
         const z0 = edge(low) - Math.cos(a) * over, h0 = low - Math.sin(a) * over, z1 = edge(high) + (lean ? 0.2 * Math.cos(a) : 0), h1 = high + (lean ? 0.2 * Math.sin(a) : 0);
         const o = this.box(top, roof, long + 0.5, 0.12, Math.hypot(z1 - z0, h1 - h0), mid, (h0 + h1) / 2 + 0.07, (s * (z0 + z1)) / 2); o.rotation.x = -s * a;
+        if (photo) this.fromPhoto(o, photo);
         if (!low) this.box(top, this.m.zinc, long + 0.5, 0.1, 0.12, mid, h0, s * (z0 - 0.03));
         if (!block.background && !lean) for (const k of this.house.skylights) {
           if (!onBlock(block, k.x, k.y)) continue;
           const [u, v] = toBlock(block, k.x, k.y), [lx, lz] = side ? [-v, u] : [u, v], h = rise * (1 - Math.abs(lz) / half);
           if (Math.sign(lz || 1) !== -s || h < low || h >= high) continue;
           const g = new T.Group(); g.position.set(lx, h + 0.16, lz); g.rotation.x = -s * a; top.add(g);
-          const glass = this.make("#18222e", { roughness: 0.15, metalness: 0.3, emissive: "#ffb765", emissiveIntensity: 0 });
+          const glass = this.make("#18222e", { roughness: 0.15, metalness: 0.3, emissive: "#ffffff", emissiveMap: this.pane(k.width, k.length), emissiveIntensity: 0 });
           this.box(g, this.m.dark, k.width + 0.14, 0.08, k.length + 0.14, 0, 0, 0); this.box(g, glass, k.width, 0.04, k.length, 0, 0.04, 0, false);
           const below = [...floors].reverse().map(f => this.house.rooms.find(q => q.floor === f.id && inside(q.points, k.x, k.y))).find(Boolean);
           this.windows.push({ room: below?.id, glass });
         }
       }
       if (high === rise) this.box(top, roof, long + 0.5, 0.12, 0.24, mid, rise + 0.12, lean ? half : 0);
+      if (high === rise && !block.background) for (const c of this.house.chimneys) if (onBlock(block, c.x, c.y, 0.3)) {
+        const [u, v] = toBlock(block, c.x, c.y), [x, z] = side ? [-v, u] : [u, v], low2 = rise * (1 - Math.min(1, Math.abs(z) / half)) - 0.4, tall = c.top - eave - low2; if (tall < 0.2) continue;
+        this.box(top, this.surface("brick", c.color), c.width, tall, c.width, x, low2 + tall / 2, z); this.box(top, this.m.stone, c.width + 0.15, 0.08, c.width + 0.15, x, low2 + tall, z);
+      }
       if (block.open) continue;
       const shape = new T.Shape((lean ? [[edge(low), low], [half, low], [half, high], [edge(high), high]] : [[edge(low), low], [-edge(low), low], [-edge(high), high], [edge(high), high]]).map(p => new T.Vector2(-p[0], p[1])));
       const gable = new T.ExtrudeGeometry(shape, { depth: 0.14, bevelEnabled: false });
@@ -301,6 +394,14 @@ export class House3D {
     }
     this.slices.push({ block, parts });
     if (!block.background) parts.forEach(p => p.g.traverse(o => { if (o.isMesh) { o.userData.shell = true; this.pickable.push(o); } }));
+  }
+
+  /* A roof with the colours of the photo from above. */
+  fromPhoto(o, map) {
+    const { center, size } = this.house.ground, v = new T.Vector3(), a = o.geometry.attributes.position, uv = o.geometry.attributes.uv;
+    o.updateWorldMatrix(true, false);
+    for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); uv.setXY(i, (v.x - center[0]) / size[0] + 0.5, 0.5 - (v.z - center[1]) / size[1]); }
+    o.material = this.made.photo || (this.made.photo = this.make("#cfcbd2", { map, roughness: 0.9 }));
   }
 
   /* --- what is shown --- */
@@ -314,16 +415,19 @@ export class House3D {
   glow() {
     for (const [id, own] of Object.entries(this.rooms)) {
       const light = this.looks[id]?.light || 0;
-      if (own.floor) own.floor.emissiveIntensity = light * 0.75;
-      if (own.wall) own.wall.emissiveIntensity = light * 0.5;
+      for (const key in own) own[key].emissiveIntensity = light * (key === "floor" ? 0.7 : 0.45);
     }
+    for (const g of this.glows) g.m.opacity = this.lit(g.room) ? 0.25 + this.lit(g.room) * 0.6 : 0;
+    for (const b of this.bulbs) b.o.visible = this.lit(b.room) > 0;
     for (const w of this.windows) {
       const { light = 0, open = 1 } = this.looks[w.room] || {}, closed = 1 - open;
-      w.glass.emissiveIntensity = light * 1.6;
+      w.glass.emissiveIntensity = light ? 0.4 + light : 0;
       if (!w.blind) continue;
       w.blind.visible = closed > 0.02; w.blind.scale.y = Math.max(0.02, closed); w.blind.position.y = w.height * (1 - closed / 2);
     }
   }
+
+  lit(id) { return this.looks[id]?.light || 0; }
 
   apply() {
     const { floor, selected } = this.view, level = this.house.floors.findIndex(f => f.id === floor);
@@ -332,14 +436,17 @@ export class House3D {
       const cut = level >= 0 && this.house.floors.some((f, i) => i >= level && blockHasFloor(this.house, block, f.id));
       for (const p of parts) p.g.visible = !cut || (p.roof ? p.roof <= this.house.floors[level].elevation + 0.01 : p.level < level);
     }
-    const room = this.house.rooms.find(r => r.id === selected), line = [];
-    if (room?.points) {
-      const y = (this.house.floors.find(f => f.id === room.floor)?.elevation || 0) + (room.floor === "outside" ? 0.08 : Math.min(CUT, this.house.floors.find(f => f.id === room.floor).height) + 0.02);
-      room.points.forEach((a, i) => { const b = room.points[(i + 1) % room.points.length]; line.push(a[0], y, a[1], b[0], y, b[1]); });
+    const room = this.house.rooms.find(r => r.id === selected), whole = floor === "all" || floor === "outside";
+    this.strings.visible = whole;
+    this.outline.children.forEach(o => o.geometry.dispose()); this.outline.clear();
+    this.outline.visible = Boolean(room?.points) && (floor === "all" || floor === room.floor);
+    if (this.outline.visible) {
+      const f = this.house.floors.find(q => q.id === room.floor), y = !f ? 0.1 : f.elevation + (whole ? 0.1 : Math.min(CUT, f.height) + 0.04), wide = f ? (whole ? 0.11 : 0.08) : 0.2;
+      room.points.forEach((a, i) => {
+        const b = room.points[(i + 1) % room.points.length], o = new T.Mesh(new T.BoxGeometry(Math.hypot(b[0] - a[0], b[1] - a[1]) + wide, wide * 0.6, wide), this.marker);
+        o.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]); o.position.set((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2); o.renderOrder = 9; this.outline.add(o);
+      });
     }
-    this.outline.geometry.dispose(); this.outline.geometry = new T.BufferGeometry();
-    this.outline.geometry.setAttribute("position", new T.Float32BufferAttribute(line, 3));
-    this.outline.visible = line.length > 0 && (floor === room.floor || (floor === "all" && room.floor === "outside"));
     this.outside.visible = floor === "outside" || floor === "all";
     for (const [id, cone] of Object.entries(this.cones)) cone.visible = id === this.view.camera;
     this.glow(); this.renderer.shadowMap.needsUpdate = true; this.ask();
@@ -431,7 +538,7 @@ export class House3D {
   /* Where the names go, in pixels. */
   places() {
     const { floor } = this.view, w = this.canvas.clientWidth, h = this.canvas.clientHeight, v = new T.Vector3();
-    return this.house.rooms.filter(r => r.floor === floor).map(r => {
+    return this.house.rooms.filter(r => r.floor === floor || (floor === "all" && r.id === this.view.selected)).map(r => {
       const [x, y] = r.position || centre(r.points), f = this.house.floors.find(q => q.id === r.floor);
       v.set(x, (f?.elevation || 0) + 0.4, y).project(this.camera);
       return { id: r.id, x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, front: v.z < 1 };
@@ -451,19 +558,30 @@ export class House3D {
   dispose() {
     this.gone = true; cancelAnimationFrame(this.waiting);
     for (const [name, f] of Object.entries(this.events)) this.canvas.removeEventListener(name, f);
-    this.scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { m.map?.dispose(); m.alphaMap?.dispose(); m.dispose(); } });
+    this.scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { m.map?.dispose(); m.alphaMap?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } });
     this.renderer.dispose(); this.renderer.forceContextLoss();
   }
 }
 
-/* Simple furniture. The back is at -z. b(material, width, height, depth, x, bottom, z) */
+/* Simple furniture. The back is at -z. b(colour, x, bottom, z, width, height, depth) */
+const COLORS = { wood: "#8a6442", light: "#e8e4dc", cloth: "#6f7781", sand: "#c2a98a", rust: "#b5623b", black: "#26272a", green: "#4f6b45", blue: "#4d6b86", steel: "#a9adb1" };
 const FURNITURE = {
-  sofa(b, w, d) { b("rust", w, 0.4, d, 0, 0, 0); b("rust", w, 0.4, 0.22, 0, 0.4, -d / 2 + 0.11); for (const s of [-1, 1]) b("rust", 0.18, 0.2, d, s * (w / 2 - 0.09), 0.4, 0); },
-  table(b, w, d) { const h = Math.min(w, d) < 0.7 ? 0.4 : 0.74; b("wood", w, 0.06, d, 0, h - 0.06, 0); for (const s of [-1, 1]) for (const t of [-1, 1]) b("wood", 0.07, h - 0.06, 0.07, s * (w / 2 - 0.08), 0, t * (d / 2 - 0.08)); },
-  desk(b, w, d) { b("wood", w, 0.05, d, 0, 0.7, 0); b("light", 0.4, 0.7, d - 0.08, -w / 2 + 0.22, 0, 0); b("light", 0.05, 0.7, d - 0.08, w / 2 - 0.04, 0, 0); b("black", 0.7, 0.4, 0.04, 0, 0.82, -d / 2 + 0.15); },
-  counter(b, w, d) { b("light", w, 0.86, d, 0, 0, 0); b("black", w + 0.03, 0.05, d + 0.03, 0, 0.86, 0); },
-  cabinet(b, w, d) { b("light", w, 1.1, d, 0, 0, 0); b("wood", w + 0.02, 0.04, d + 0.02, 0, 1.1, 0); },
-  bed(b, w, d) { b("wood", w, 0.26, d, 0, 0, 0); b("light", w - 0.06, 0.2, d - 0.06, 0, 0.26, 0); b("cloth", w, 0.12, d * 0.64, 0, 0.38, d * 0.17); b("wood", w + 0.08, 0.9, 0.07, 0, 0, -d / 2); },
-  bath(b, w, d) { b("light", w, 0.55, d, 0, 0, 0); b("cloth", w - 0.18, 0.02, d - 0.18, 0, 0.55, 0); },
-  toilet(b, w, d) { b("light", w, 0.42, d * 0.7, 0, 0, d * 0.12); b("light", w, 0.85, d * 0.25, 0, 0, -d * 0.37); },
+  box(b, w, d, h) { b("own", 0, 0, 0, w, h, d); },
+  table(b, w, d, h) { b("wood", 0, h - 0.06, 0, w, 0.06, d); for (const s of [-1, 1]) for (const t of [-1, 1]) b("wood", s * (w / 2 - 0.08), 0, t * (d / 2 - 0.08), 0.07, h - 0.06, 0.07); },
+  chair(b, w, d) { b("cloth", 0, 0.42, 0, w, 0.06, d - 0.05); b("cloth", 0, 0.48, -d / 2 + 0.05, w, 0.42, 0.05); for (const s of [-1, 1]) for (const t of [-1, 1]) b("wood", s * (w / 2 - 0.04), 0, t * (d / 2 - 0.06), 0.04, 0.42, 0.04); },
+  office_chair(b, w, d) { b("black", 0, 0.42, 0, w * 0.85, 0.1, d * 0.85); b("black", 0, 0.52, -d / 2 + 0.1, w * 0.8, 0.5, 0.08); b("steel", 0, 0.05, 0, 0.07, 0.4, 0.07); b("black", 0, 0, 0, w * 0.8, 0.06, 0.09); b("black", 0, 0, 0, 0.09, 0.06, d * 0.8); },
+  sofa(b, w, d) { b("rust", 0, 0.1, 0, w, 0.32, d); b("rust", 0, 0.42, -d / 2 + 0.13, w, 0.42, 0.24); for (const s of [-1, 1]) { b("rust", s * (w / 2 - 0.1), 0.42, 0.05, 0.19, 0.2, d - 0.12); b("sand", s * w * 0.2, 0.42, 0.08, w * 0.36, 0.1, d * 0.62); } },
+  tv(b, w, d, h) { b("black", 0, 0.65, 0, w, h, 0.06); b("wood", 0, 0.1, 0.15, w * 1.05, 0.32, 0.34); },
+  sideboard(b, w, d, h) { b("wood", 0, 0.06, 0, w, h - 0.06, d); b("light", 0, h, 0, w + 0.02, 0.03, d + 0.02); },
+  counter(b, w, d, h) { b("light", 0, 0, 0, w, h - 0.04, d); b("black", 0, h - 0.04, 0, w, 0.05, d + 0.03); if (w > 1 && w < 1.6) b("steel", 0, h + 0.01, 0, 0.5, 0.02, 0.38); },
+  stove(b, w, d, h) { b("steel", 0, 0, 0, w, h - 0.04, d); b("black", 0, h - 0.04, 0, w, 0.06, d + 0.03); },
+  fridge(b, w, d) { b("steel", 0, 0, 0, w, 1.45, d); },
+  cabinet(b, w, d) { b("light", 0, 0, 0, w, 1.45, d); },
+  desk(b, w, d, h) { b("wood", 0, h - 0.05, 0, w, 0.05, d); b("light", -w / 2 + 0.22, 0, 0, 0.4, h - 0.05, d - 0.08); b("light", w / 2 - 0.04, 0, 0, 0.05, h - 0.05, d - 0.08); b("black", 0, h + 0.1, -d / 2 + 0.2, 0.75, 0.42, 0.04); b("black", 0, h, 0.08, 0.45, 0.02, 0.16); },
+  washer(b, w, d, h) { b("light", 0, 0, 0, w, h, d); b("black", 0, 0.28, d / 2, 0.32, 0.32, 0.02); },
+  bed(b, w, d) { b("wood", 0, 0, 0, w, 0.26, d); b("light", 0, 0.26, 0, w - 0.06, 0.2, d - 0.06); b(w > 1.6 ? "rust" : w > 1.2 ? "blue" : "green", 0, 0.4, d * 0.16, w, 0.12, d * 0.64); b("wood", 0, 0, -d / 2, w + 0.08, 0.9, 0.06); for (const s of w > 1.2 ? [-1, 1] : [0]) b("light", s * w * 0.24, 0.46, -d / 2 + 0.3, Math.min(0.65, w * 0.7), 0.12, 0.4); },
+  bath(b, w, d, h) { b("light", 0, 0, 0, w, h, d); b("blue", 0, h - 0.02, 0, w - 0.18, 0.03, d - 0.18); },
+  toilet(b, w, d) { b("light", 0, 0, 0.06, w * 0.9, 0.42, d - 0.15); b("light", 0, 0.3, -d / 2 + 0.1, w, 0.5, 0.18); },
+  sink(b, w, d, h) { b("wood", 0, 0.3, 0, w, h - 0.36, d); b("light", 0, h - 0.06, 0, w + 0.02, 0.08, d + 0.02); },
+  stairs(b, w, d, h) { const n = 9; for (let i = 0; i < n; i++) b("wood", 0, 0, d / 2 - ((i + 0.5) * d) / n, w, (h * (i + 1)) / n, d / n); },
 };

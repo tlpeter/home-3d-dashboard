@@ -12,7 +12,7 @@ The roadmap is in `README.md`. The code is in `custom_components/home_3d_dashboa
 - `house.py`: reads and checks the house file. It does not use Home Assistant.
 - `websocket.py`: sends the house and the devices of every room to the panel.
 - `view.py`: sends the photo of the ground, to admins only.
-- `frontend/panel.js` and `panel.css.js`: the panel. `house3d.js`: the 3D house. `model.js`: calculations without a screen.
+- `frontend/panel.js` and `panel.css.js`: the panel. `house3d.js`: the 3D house. `model.js`: calculations without a screen. `words.js`: the Dutch texts.
 - `frontend/three.js`: made by `npm run build:three`, never edit it by hand. Add new parts of three.js in `tools/three-entry.js`.
 - `example_house.json`: the made-up house. The house file is explained in `HOUSE_FILE.md`.
 
@@ -78,7 +78,7 @@ These rules matter most: a mistake here gives someone access they should not hav
 
 ## Style
 
-- UI texts, code comments and documentation are in plain English: short sentences, no jargon.
+- UI texts, code comments and documentation are in plain English: short sentences, no jargon. Every UI text also gets a Dutch translation in `words.js`; a test checks this.
 - Keep it simple: no new dependencies without a good reason.
 - Check UI changes with a screenshot on tablet and phone size.
 - Update `README.md` in the same commit when a feature, phase or limitation changes.

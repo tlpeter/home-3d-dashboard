@@ -100,12 +100,50 @@ def test_choose_a_room_by_name_and_in_3d(run):
 
 def test_names_never_hide_behind_the_turn_buttons(run):
     async def test(page):
-        await page.get_by_role("button", name="Outside").click()
+        await page.locator(".chip", has_text="Outside").click()
         for _ in range(8):
             await page.get_by_role("button", name="Turn left").click()
             await page.wait_for_timeout(900)
             for name in ("Garden", "Front garden"):
                 await page.locator(".label", has_text=re.compile(f"^{name}$")).click(trial=True, timeout=3000)
+
+    run(test)
+
+
+def test_pages_per_kind_of_device(run, state):
+    async def test(page):
+        await page.locator("nav button", has_text="Climate").click()
+        await page.locator(".kinds h3", has_text="Living room").wait_for()
+        before = []
+        await state("climate.heatpump", lambda s: before.append(s["attributes"]["temperature"]) or True)
+        await page.get_by_role("button", name="Cooler").first.click()
+        await state("climate.heatpump", lambda s: s["attributes"]["temperature"] < before[0])
+        assert await page.locator(".kinds").get_by_text("Ceiling Lights").count() == 0
+        await page.locator("nav button", has_text="Outside").click()
+        await page.locator(".kinds", has_text="Back Garden").wait_for()
+        await page.locator("nav button", has_text="Music").click()
+        await page.get_by_text("There is nothing here yet.").wait_for()
+
+    run(test)
+
+
+def test_all_pages_fit_on_a_phone(run):
+    async def test(page):
+        await page.set_viewport_size({"width": 390, "height": 844})
+        last = page.locator("nav button").last
+        await last.wait_for()
+        box = await last.bounding_box()
+        assert box["x"] + box["width"] <= 390
+
+    run(test)
+
+
+def test_dutch_when_home_assistant_is_dutch(run):
+    async def test(page):
+        await page.evaluate("localStorage.setItem('selectedLanguage', '\"nl\"')")
+        await page.reload()
+        await page.locator("nav button", has_text="Kamers").wait_for()
+        await page.locator(".side", has_text="Verlichting").wait_for()
 
     run(test)
 

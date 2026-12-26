@@ -51,7 +51,7 @@
   "furniture": [
     {"type": "sofa", "floor": "ground", "x": 2.2, "y": -5, "width": 2.2, "depth": 0.9, "rotation": 180},
     {"type": "table", "floor": "ground", "x": 2.2, "y": -6.3, "width": 1.1, "depth": 0.6, "rotation": 0},
-    {"type": "cabinet", "floor": "ground", "x": 2.2, "y": -7.7, "width": 1.8, "depth": 0.4, "rotation": 0},
+    {"type": "tv", "floor": "ground", "x": 2.2, "y": -7.7, "width": 1.8, "depth": 0.4, "rotation": 0},
     {"type": "table", "floor": "ground", "x": 5.1, "y": -6.2, "width": 0.9, "depth": 1.8, "rotation": 0},
     {"type": "counter", "floor": "ground", "x": 8.8, "y": -7.65, "width": 3.6, "depth": 0.6, "rotation": 0},
     {"type": "counter", "floor": "ground", "x": 9, "y": -5.2, "width": 1.8, "depth": 0.9, "rotation": 0},
@@ -85,5 +85,12 @@
   "fences": [
     {"points": [[4.8, 6], [-3, 6], [-3, 1]], "height": 0.9, "color": "#e4e0d6"},
     {"points": [[-3, -14], [11, -14]], "height": 1.6, "style": "hedge"}
+  ],
+  "chimneys": [
+    {"x": 9.6, "y": -4, "top": 8.9}
+  ],
+  "lamps": [
+    {"room": "garden", "x": 6.5, "y": -9.5, "radius": 3},
+    {"room": "front", "x": 4.6, "y": 2.6, "height": 1.2, "radius": 2}
   ]
 }

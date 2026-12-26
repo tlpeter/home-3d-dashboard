@@ -9,8 +9,8 @@ button { cursor: pointer; border: 0; background: none; }
 svg { width: 24px; height: 24px; fill: currentColor; flex: none; }
 h1, h2, h3, p { margin: 0; }
 .app { height: 100%; display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-nav { display: flex; flex-direction: column; gap: 6px; padding: 16px 10px; }
-nav button { min-height: 62px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; font-weight: 500; color: var(--soft); }
+nav { display: flex; flex-direction: column; gap: 6px; padding: 16px 10px; overflow-y: auto; }
+nav button { flex: none; min-height: 62px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; font-weight: 500; color: var(--soft); }
 nav button[aria-current] { background: #fff; color: #111; }
 main { min-width: 0; height: 100%; display: flex; flex-direction: column; gap: 16px; padding: 20px 24px 20px 8px; overflow: auto; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -56,6 +56,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .dial div { position: absolute; inset: 58px 0 auto; text-align: center; } .dial b { font-size: 36px; letter-spacing: -.02em; display: block; line-height: 1.1; }
 .center { justify-content: center; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.wide { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); align-items: start; }
 .room { text-align: left; min-height: 104px; align-items: stretch; justify-content: space-between; }
 .room.lit { background: linear-gradient(#6b3215, #2a1810); }
 .group { display: flex; flex-direction: column; gap: 12px; }
@@ -67,8 +68,8 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 @container (max-width: 1040px) { .house { grid-template-columns: minmax(0, 1fr) 300px; } }
 @container (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  nav { grid-row: 2; flex-direction: row; justify-content: center; padding: 8px 12px 8px; border-top: 1px solid var(--card2); }
-  nav button { min-height: 52px; min-width: 96px; border-radius: 18px; }
+  nav { grid-row: 2; flex-direction: row; gap: 2px; justify-content: safe center; overflow-x: auto; padding: 8px 6px; border-top: 1px solid var(--card2); }
+  nav button { min-height: 52px; min-width: 52px; flex: 1; max-width: 96px; font-size: 11px; border-radius: 18px; }
   main { padding: 14px 14px 20px; } h1 { font-size: 26px; }
   .house { display: flex; flex-direction: column; flex: none; } .stage { height: 46vh; min-height: 280px; flex: none; } .side { overflow: visible; }
   .chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; margin: 0 -14px; padding: 2px 14px; } .chip { flex: none; }
