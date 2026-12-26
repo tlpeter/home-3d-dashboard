@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-beta.6-dev
+
+- Repaired: after an update the 3D house or the whole dashboard could stop working in a browser that still had files of the old version. Every version now has its own address, so old and new files no longer mix.
+
 ## 0.1.0-beta.5
 
 - **Energy** page: use and cost of this moment, the price per hour, today and this month, the biggest users and the car charger. It uses the energy settings of Home Assistant and leaves out what you do not have.

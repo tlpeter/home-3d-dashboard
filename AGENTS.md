@@ -38,6 +38,7 @@ These rules matter most: a mistake here gives someone access they should not hav
 - **The panel and its data are for admins and restricted people only.** An ordinary user is refused. A restricted person only gets a filtered answer, and every other command stays `require_admin`. Do not loosen this without the owner's yes.
 - **Nobody is restricted by default.** Only an admin starts that, per person.
 - **No gate, no access.** Restricted people stay locked when the gate is not in place or does not work as expected.
+- Files in `frontend/` import each other with `./`, never with a full address. The folder has another address for every version, so browsers do not mix old and new files.
 - **Everything in `frontend/` can be read without logging in.** Never put data about a house there; send it with a command that checks who asks.
 - **Garage doors, gates, doors, locks, and water and gas valves are only shown**, not controlled, unless the owner decides otherwise.
 - **The server decides.** Hiding something in the panel is only for convenience and never counts as protection.

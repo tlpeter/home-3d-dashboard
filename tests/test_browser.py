@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import re
 import time
 import zipfile
@@ -485,6 +486,47 @@ def test_energy_page_of_a_restricted_person(run, give):
             assert await page.get_by_text(text).count() == 0
 
     run(test, "user")
+
+
+def test_after_an_update_no_old_files_are_used(loop, tmp_path):
+    """A browser kept some files of the old version, and mixed them with the new ones."""
+    server = Server(tmp_path)
+
+    async def test():
+        await server.start()
+        files = list((tmp_path / "custom_components" / "home_3d_dashboard" / "frontend").glob("*.js"))
+        for file in files:
+            os.utime(file, (1_600_000_000, 1_600_000_000))  # a browser keeps an old file longer
+        await server.add_dashboard()
+        async with playwright.async_playwright() as pw:
+            browser = await pw.chromium.launch(args=ARGS)
+            context = await browser.new_context()
+            tokens = {**server.tokens["admin"], "hassUrl": server.url, "clientId": f"{server.url}/", "expires": int(time.time() * 1000) + 1_800_000}
+            await context.add_init_script(f"localStorage.setItem('hassTokens', {json.dumps(json.dumps(tokens))})")
+
+            async def works():
+                page = await context.new_page()
+                await page.goto(f"{server.url}/home-3d-dashboard")
+                await page.locator(".side h2").wait_for()
+                await page.locator(".labels .label").first.wait_for()
+                await page.close()
+
+            await works()
+            server.stop()
+            for file in files:  # the update: two files need each other's new version
+                file.write_text(file.read_text().replace("roomLook", "roomLookNew").replace("blockHasFloor", "blockHasFloorNew"))
+                os.utime(file, (1_600_000_100, 1_600_000_100))
+            manifest = tmp_path / "custom_components" / "home_3d_dashboard" / "manifest.json"
+            manifest.write_text(manifest.read_text().replace('"version": "', '"version": "9'))
+            await server.again()
+            await works()
+            await browser.close()
+
+    try:
+        loop.run_until_complete(asyncio.wait_for(test(), 200))
+    finally:
+        if server.process.poll() is None:
+            server.stop()
 
 
 def test_camera_picture_and_missing_photo(run, own_house):

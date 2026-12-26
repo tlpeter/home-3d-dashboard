@@ -100,16 +100,18 @@ def test_mistake_in_own_house_is_told_and_not_replaced_by_the_example(ask, own_h
     assert '"one"' in err.value.args[1]
 
 
-def test_own_house_cannot_be_downloaded(server, loop, own_house):
+def test_own_house_cannot_be_downloaded(server, loop, ask, own_house):
     own_house.write_text(small())
+    files = ask("admin", "get_panels")["home-3d-dashboard"]["config"]["_panel_custom"]["module_url"].removesuffix("/panel.js")
+    assert files.startswith("/home_3d_dashboard_static/")
 
     async def get(path):
         async with aiohttp.ClientSession() as http, http.get(server.url + path) as answer:
             return answer.status
 
-    assert loop.run_until_complete(get("/home_3d_dashboard_static/panel.js")) == 200
-    for path in ("/home_3d_dashboard_static/house.json", "/home_3d_dashboard_static/%2e%2e/house.py", "/home_3d_dashboard_static/..%2f..%2f..%2fhome_3d_dashboard%2fhouse.json"):
-        assert loop.run_until_complete(get(path)) in (400, 403, 404)
+    assert loop.run_until_complete(get(f"{files}/panel.js")) == 200
+    for path in ("/house.json", "/%2e%2e/house.py", "/..%2f..%2f..%2fhome_3d_dashboard%2fhouse.json"):
+        assert loop.run_until_complete(get(files + path)) in (400, 403, 404)
 
 
 def test_ground_photo_is_only_for_admins(server, loop, own_house):
