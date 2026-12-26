@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "name": "Example house",
+  "floors": [
+    {"id": "ground", "name": "Ground floor", "elevation": 0, "height": 2.7},
+    {"id": "first", "name": "First floor", "elevation": 2.9, "height": 2.5}
+  ],
+  "rooms": [
+    {"id": "living", "name": "Living room", "floor": "ground", "area": "living_room", "flooring": "wood", "points": [[0, -8], [6.5, -8], [6.5, -3.2], [0, -3.2]]},
+    {"id": "kitchen", "name": "Kitchen", "floor": "ground", "area": "kitchen", "flooring": "tile", "points": [[6.5, -8], [11, -8], [11, -3.2], [6.5, -3.2]]},
+    {"id": "study", "name": "Study", "floor": "ground", "area": "study", "flooring": "wood", "points": [[0, -3.2], [4, -3.2], [4, 0], [0, 0]]},
+    {"id": "hall", "name": "Hall", "floor": "ground", "area": "hall", "flooring": "tile", "points": [[4, -3.2], [8, -3.2], [8, 0], [4, 0]]},
+    {"id": "utility", "name": "Utility room", "floor": "ground", "area": "utility_room", "flooring": "tile", "points": [[8, -3.2], [11, -3.2], [11, 0], [8, 0]]},
+    {"id": "garage", "name": "Garage", "floor": "ground", "area": "garage", "flooring": "stone", "points": [[12.5, -7], [16, -7], [16, -1], [12.5, -1]]},
+    {"id": "bedroom", "name": "Bedroom", "floor": "first", "area": "bedroom", "flooring": "carpet", "points": [[0, -8], [5.5, -8], [5.5, -3.9], [0, -3.9]]},
+    {"id": "kids", "name": "Kids room", "floor": "first", "area": "kids_room", "flooring": "wood", "points": [[5.5, -8], [11, -8], [11, -3.9], [5.5, -3.9]]},
+    {"id": "guest", "name": "Guest room", "floor": "first", "area": "guest_room", "flooring": "wood", "points": [[0, -3.9], [4, -3.9], [4, 0], [0, 0]]},
+    {"id": "landing", "name": "Landing", "floor": "first", "area": "landing", "flooring": "wood", "points": [[4, -3.9], [7, -3.9], [7, 0], [4, 0]]},
+    {"id": "bathroom", "name": "Bathroom", "floor": "first", "area": "bathroom", "flooring": "tile", "points": [[7, -3.9], [11, -3.9], [11, 0], [7, 0]]},
+    {"id": "garden", "name": "Garden", "floor": "outside", "area": "garden", "position": [5, -13]},
+    {"id": "front", "name": "Front garden", "floor": "outside", "area": "front_garden", "position": [2, 4]}
+  ],
+  "blocks": [
+    {"rect": [0, -8, 11, 0], "eave": 4.4, "ridge": 7.9, "direction": "x", "walls": "#8a5341", "roof": "#34373c"},
+    {"rect": [12.5, -7, 16, -1], "eave": 2.5, "ridge": 4, "direction": "y", "walls": "#d9d2c5", "roof": "#4a3b35"}
+  ],
+  "openings": [
+    {"type": "window", "floor": "ground", "x": 2, "y": 0, "width": 1.8, "height": 1.3, "sill": 0.8},
+    {"type": "door", "floor": "ground", "x": 6, "y": 0, "width": 1, "height": 2.1, "sill": 0},
+    {"type": "window", "floor": "ground", "x": 9.5, "y": 0, "width": 1, "height": 1.3, "sill": 0.8},
+    {"type": "window", "floor": "ground", "x": 0, "y": -5.6, "width": 2, "height": 1.3, "sill": 0.8},
+    {"type": "door", "floor": "ground", "x": 3.2, "y": -8, "width": 2.4, "height": 2.1, "sill": 0},
+    {"type": "window", "floor": "ground", "x": 8.8, "y": -8, "width": 1.8, "height": 1.3, "sill": 0.8},
+    {"type": "window", "floor": "ground", "x": 11, "y": -5.5, "width": 1.4, "height": 1.3, "sill": 0.8},
+    {"type": "door", "floor": "ground", "x": 11, "y": -1.4, "width": 0.9, "height": 2.1, "sill": 0},
+    {"type": "door", "floor": "ground", "x": 4, "y": -1.6, "width": 0.9, "height": 2.1, "sill": 0},
+    {"type": "door", "floor": "ground", "x": 5.3, "y": -3.2, "width": 1, "height": 2.1, "sill": 0},
+    {"type": "door", "floor": "ground", "x": 8, "y": -1.6, "width": 0.9, "height": 2.1, "sill": 0},
+    {"type": "door", "floor": "ground", "x": 6.5, "y": -5, "width": 1.2, "height": 2.1, "sill": 0},
+    {"type": "door", "floor": "ground", "x": 14.25, "y": -1, "width": 2.4, "height": 2.1, "sill": 0},
+    {"type": "window", "floor": "ground", "x": 16, "y": -4, "width": 1, "height": 1.3, "sill": 0.8},
+    {"type": "window", "floor": "first", "x": 0, "y": -5.9, "width": 1.5, "height": 1.2, "sill": 0.8},
+    {"type": "window", "floor": "first", "x": 0, "y": -2, "width": 1, "height": 1.2, "sill": 0.8},
+    {"type": "window", "floor": "first", "x": 11, "y": -5.9, "width": 1.5, "height": 1.2, "sill": 0.8},
+    {"type": "window", "floor": "first", "x": 11, "y": -2, "width": 0.8, "height": 0.8, "sill": 1.2},
+    {"type": "door", "floor": "first", "x": 4, "y": -1.5, "width": 0.9, "height": 2.1, "sill": 0},
+    {"type": "door", "floor": "first", "x": 7, "y": -1.5, "width": 0.9, "height": 2.1, "sill": 0},
+    {"type": "door", "floor": "first", "x": 4.7, "y": -3.9, "width": 0.9, "height": 2.1, "sill": 0},
+    {"type": "door", "floor": "first", "x": 6.2, "y": -3.9, "width": 0.9, "height": 2.1, "sill": 0}
+  ],
+  "furniture": [
+    {"type": "sofa", "floor": "ground", "x": 2.2, "y": -5, "width": 2.2, "depth": 0.9, "rotation": 180},
+    {"type": "table", "floor": "ground", "x": 2.2, "y": -6.3, "width": 1.1, "depth": 0.6, "rotation": 0},
+    {"type": "cabinet", "floor": "ground", "x": 2.2, "y": -7.7, "width": 1.8, "depth": 0.4, "rotation": 0},
+    {"type": "table", "floor": "ground", "x": 5.1, "y": -6.2, "width": 0.9, "depth": 1.8, "rotation": 0},
+    {"type": "counter", "floor": "ground", "x": 8.8, "y": -7.65, "width": 3.6, "depth": 0.6, "rotation": 0},
+    {"type": "counter", "floor": "ground", "x": 9, "y": -5.2, "width": 1.8, "depth": 0.9, "rotation": 0},
+    {"type": "desk", "floor": "ground", "x": 0.5, "y": -1.6, "width": 1.6, "depth": 0.7, "rotation": 90},
+    {"type": "cabinet", "floor": "ground", "x": 2, "y": -2.95, "width": 1.6, "depth": 0.4, "rotation": 0},
+    {"type": "cabinet", "floor": "ground", "x": 9.5, "y": -2.9, "width": 1.4, "depth": 0.6, "rotation": 0},
+    {"type": "cabinet", "floor": "ground", "x": 7, "y": -2.95, "width": 1.2, "depth": 0.35, "rotation": 0},
+    {"type": "cabinet", "floor": "ground", "x": 14.2, "y": -6.7, "width": 2.4, "depth": 0.5, "rotation": 0},
+    {"type": "bed", "floor": "first", "x": 2.2, "y": -6.8, "width": 1.8, "depth": 2.1, "rotation": 0},
+    {"type": "cabinet", "floor": "first", "x": 5.2, "y": -6, "width": 1.8, "depth": 0.55, "rotation": -90},
+    {"type": "bed", "floor": "first", "x": 9.8, "y": -6.8, "width": 1, "depth": 2.1, "rotation": 0},
+    {"type": "desk", "floor": "first", "x": 6.8, "y": -7.6, "width": 1.4, "depth": 0.6, "rotation": 0},
+    {"type": "bed", "floor": "first", "x": 1, "y": -2.9, "width": 1.4, "depth": 2, "rotation": 0},
+    {"type": "bath", "floor": "first", "x": 10.5, "y": -2.6, "width": 1.7, "depth": 0.8, "rotation": 90},
+    {"type": "toilet", "floor": "first", "x": 7.5, "y": -3.5, "width": 0.4, "depth": 0.6, "rotation": 0},
+    {"type": "cabinet", "floor": "first", "x": 9, "y": -3.65, "width": 1.1, "depth": 0.45, "rotation": 0}
+  ],
+  "trees": [
+    {"x": -5, "y": -11, "height": 7},
+    {"x": -7, "y": -4, "height": 5},
+    {"x": 8, "y": -15, "height": 8},
+    {"x": 15, "y": -13, "height": 6},
+    {"x": -4, "y": 4.5, "height": 3.5},
+    {"x": 19.5, "y": -6, "height": 6.5},
+    {"x": 0, "y": -16, "height": 6},
+    {"x": 11, "y": 4.5, "height": 3}
+  ]
+}

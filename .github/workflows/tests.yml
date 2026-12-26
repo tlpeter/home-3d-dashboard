@@ -1,0 +1,39 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Calculations of the 3D house
+        run: npm ci && npm test
+      - name: three.js is the file that our build makes
+        run: npm run build:three && git diff --exit-code -- custom_components
+      - name: Install Home Assistant and a browser
+        run: |
+          python -m venv venv
+          venv/bin/pip install -r requirements-test.txt
+          venv/bin/playwright install --with-deps chromium
+      - name: House file, Home Assistant and browser
+        run: venv/bin/python -m pytest -v tests
+
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master

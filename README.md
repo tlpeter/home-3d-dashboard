@@ -2,7 +2,28 @@
 
 A Home Assistant dashboard with a 3D model of your home, and a **Staff page** where the admin decides who can see and control what.
 
-> **Status: design phase.** There is a clickable design, but nothing to install yet. The first step is a proof that the permissions really hold (see [Roadmap](#roadmap)).
+> **Status: first test version (0.1.0-dev), for admins only.** The 3D house and the control of rooms work. The Staff page does not exist yet: giving other people access is not possible and not proven (see [Roadmap](#roadmap)).
+
+## What works now
+
+- **3D house**: turn it, choose a floor and tap a room.
+- **Rooms**: the same rooms without 3D, for a device that cannot show it.
+- **Control**: lights, climate, blinds, music, fans, valves and switches. Garage doors, gates, doors, locks, and water and gas valves are only shown.
+- **Your own house**: from a [house file](HOUSE_FILE.md). Rooms get their devices from the areas in Home Assistant.
+
+It is tested with demo devices in Home Assistant 2026.12.3. It has not been tried on a real wall tablet or with real devices.
+
+## Installation
+
+HACS cannot install from a private repository, so for now this goes by hand.
+
+1. Make a backup of Home Assistant.
+2. Copy the folder `custom_components/home_3d_dashboard` from the `dev` branch to `custom_components` in the configuration folder of Home Assistant.
+3. Restart Home Assistant.
+4. Go to **Settings → Devices & services → Add integration** and choose **Home 3D Dashboard**.
+5. Open **3D Dashboard** in the sidebar. You see the example house until you add your own [house file](HOUSE_FILE.md).
+
+To undo: delete the integration on the same page, remove the folder `custom_components/home_3d_dashboard` and restart. The dashboard changes no settings, automations or users.
 
 ## What it will do
 
@@ -37,13 +58,13 @@ Hiding a button is not security: someone could still reach the device in another
 
 This is a plan, not a proven feature. Until the proof in phase 0 has passed, do not rely on it to keep anyone out.
 
-## Planned structure
+## Structure
 
 | Part | What it does |
 | --- | --- |
-| Custom integration | Stores the rules and applies them in Home Assistant |
+| Custom integration | Reads the house file and finds the devices of every room. Later: stores the rules and applies them |
 | Panel | Shows the dashboard and the 3D house (three.js) |
-| House file | Describes your house: floors, rooms and devices |
+| [House file](HOUSE_FILE.md) | Describes your house: floors, rooms and devices |
 
 ## Your house stays private
 
@@ -53,14 +74,14 @@ Your house file, photos and camera positions stay in your own Home Assistant and
 
 | Phase | Goal | Status |
 | --- | --- | --- |
-| 0 | Proof of the permissions: one test user, one lamp, after a backup | Next |
-| 1 | Clickable design | Nearly done |
-| 2 | Base: integration, panel and 3D house | Open |
+| 0 | Proof of the permissions: one test user, one lamp, after a backup | Next, needed before phase 3 |
+| 1 | Clickable design | Done |
+| 2 | Base: integration, panel and 3D house | On `dev`, to be tried at home |
 | 3 | Staff page | Open |
 | 4 | Other pages | Open |
 | 5 | Finishing: speed on a tablet, phone layout, documentation | Open |
 
-If phase 0 fails, the approach to permissions changes before anything else is built.
+If phase 0 fails, the approach to permissions changes before the Staff page is built. Until then the dashboard stays for admins only.
 
 ## Branches
 

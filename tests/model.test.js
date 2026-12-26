@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { blockHasFloor, centre, inside, roomLook, sortDevices, walls } from "../custom_components/home_3d_dashboard/frontend/model.js";
+
+const house = JSON.parse(readFileSync(new URL("../custom_components/home_3d_dashboard/example_house.json", import.meta.url)));
+const two = {
+  rooms: [
+    { id: "a", floor: "g", points: [[0, 0], [4, 0], [4, 4], [0, 4]] },
+    { id: "b", floor: "g", points: [[4, 0], [6, 0], [6, 2], [4, 2]] },
+  ],
+  openings: [{ type: "door", floor: "g", x: 4, y: 1, width: 1, height: 2, sill: 0 }],
+};
+const state = (id, value, attributes = {}) => ({ [id]: { entity_id: id, state: value, attributes } });
+
+test("a wall is cut where the next room ends", () => {
+  const right = walls(two, "g").filter(w => w.room === "a" && w.dy === 1);
+  assert.deepEqual(right.map(w => [w.length, w.outside]), [[2, false], [2, true]]);
+});
+
+test("a door between two rooms is in both walls", () => {
+  const found = walls(two, "g").filter(w => w.openings.length);
+  assert.deepEqual(found.map(w => w.room), ["a", "b"]);
+  assert.deepEqual([found[0].openings[0].from, found[0].openings[0].to], [0.5, 1.5]);
+});
+
+test("the inside of a wall points into the room", () => {
+  for (const w of walls(two, "g")) {
+    const room = two.rooms.find(r => r.id === w.room);
+    const x = w.x + w.dx * w.length / 2 + w.nx * 0.1, y = w.y + w.dy * w.length / 2 + w.ny * 0.1;
+    assert.ok(inside(room.points, x, y));
+  }
+});
+
+test("every opening of the example house is in a wall", () => {
+  for (const floor of house.floors) {
+    const count = house.openings.filter(o => o.floor === floor.id).length;
+    const found = new Set(walls({ ...house }, floor.id).flatMap(w => w.openings.map(o => `${o.x},${o.y}`)));
+    assert.equal(found.size, count);
+  }
+});
+
+test("centre and blocks", () => {
+  assert.deepEqual(centre(two.rooms[0].points), [2, 2]);
+  assert.equal(blockHasFloor(house, house.blocks[0], "first"), true);
+  assert.equal(blockHasFloor(house, house.blocks[1], "first"), false);
+});
+
+test("the brightest lamp decides, and a dead lamp does not count", () => {
+  const states = { ...state("light.a", "on", { brightness: 51 }), ...state("light.b", "unavailable"), ...state("light.c", "off") };
+  assert.equal(roomLook(["light.a", "light.b", "light.c", "light.gone"], states).light, 0.2);
+  assert.deepEqual(roomLook([], {}), { light: 0, open: 1 });
+});
+
+test("a garage door is not a blind", () => {
+  const states = { ...state("cover.door", "closed", { device_class: "garage" }), ...state("cover.blind", "open", { current_position: 40 }) };
+  assert.equal(roomLook(["cover.door", "cover.blind"], states).open, 0.4);
+});
+
+test("devices are sorted, unknown types are left out", () => {
+  const states = { ...state("light.a", "on"), ...state("alarm_control_panel.x", "armed"), ...state("sensor.t", "20", { device_class: "temperature" }), ...state("sensor.old", "unknown", { device_class: "humidity" }) };
+  const found = sortDevices(Object.keys(states), states);
+  assert.equal(found.light.length, 1);
+  assert.equal(found.temperature.state, "20");
+  assert.equal(found.humidity, null);
+});

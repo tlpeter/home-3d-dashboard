@@ -7,7 +7,13 @@ Claude reads this file through `CLAUDE.md`; Codex reads it directly.
 
 **Home 3D Dashboard** is a Home Assistant dashboard with a 3D house and a Staff page, where the admin gives other people access per page, room and device. The owner (Peter) is not a developer: explain changes in plain words, step by step, with commands he can copy and paste.
 
-The project is in the design phase. `README.md` has the planned structure and the roadmap. Update this file when the first code is added.
+The roadmap is in `README.md`. The code is in `custom_components/home_3d_dashboard`:
+
+- `house.py`: reads and checks the house file. It does not use Home Assistant.
+- `websocket.py`: sends the house and the devices of every room to the panel.
+- `frontend/panel.js` and `panel.css.js`: the panel. `house3d.js`: the 3D house. `model.js`: calculations without a screen.
+- `frontend/three.js`: made by `npm run build:three`, never edit it by hand. Add new parts of three.js in `tools/three-entry.js`.
+- `example_house.json`: the made-up house. The house file is explained in `HOUSE_FILE.md`.
 
 ## Hard rules
 
@@ -24,6 +30,9 @@ The project is in the design phase. `README.md` has the planned structure and th
 
 These rules matter most: a mistake here gives someone access they should not have.
 
+- **The panel and its data stay for admins only until phase 0 has passed** (`require_admin` on the panel and on every command). Do not loosen this without the owner's yes.
+- **Everything in `frontend/` can be read without logging in.** Never put data about a house there; send it with a command that checks who asks.
+- **Garage doors, gates, doors, locks, and water and gas valves are only shown**, not controlled, unless the owner decides otherwise.
 - **The server decides.** Hiding something in the panel is only for convenience and never counts as protection.
 - **Default is no access.** An unknown person, device, page or level, or a rule that cannot be read, means no access.
 - **Only an admin can read or change the rules.** Check this on the server for every request.
@@ -49,6 +58,7 @@ These rules matter most: a mistake here gives someone access they should not hav
 
 - `dev` is the test version and `main` is the stable version. New work goes on `dev`.
 - Every version gets a short changelog entry in plain words.
+- The version is in `manifest.json` and as a heading in `CHANGELOG.md`. On `dev` it ends in `-dev`.
 - "Uitbrengen X.Y.Z" means: merge `dev` into `main`, set the version, and push after the owner's yes.
 
 ## Issues
@@ -59,6 +69,8 @@ These rules matter most: a mistake here gives someone access they should not hav
 ## Tests
 
 - Tests run in GitHub Actions on every push. Do not report success before they are green.
+- `tests/test_core.py` and `tests/test_browser.py` start a real Home Assistant with demo devices, an admin and a normal user. To run them: install `requirements-test.txt` in a Python 3.14 environment, then `python -m pytest tests`. For the calculations: `npm test`.
+- `python tools/screenshots.py` makes screenshots on tablet and phone size.
 - Every permission rule gets two tests: what is allowed works, and what is not allowed is refused.
 - Permissions are also tested against a real Home Assistant Core, not only a fake one.
 - Every repaired bug gets a regression test.

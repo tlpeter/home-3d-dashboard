@@ -1,0 +1,13 @@
+{
+  "domain": "home_3d_dashboard",
+  "name": "Home 3D Dashboard",
+  "codeowners": ["@tlpeter"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
+  "documentation": "https://github.com/tlpeter/home-3d-dashboard",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/tlpeter/home-3d-dashboard/issues",
+  "single_config_entry": true,
+  "version": "0.1.0-dev"
+}

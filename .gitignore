@@ -10,3 +10,6 @@ secrets.yaml
 node_modules/
 __pycache__/
 .DS_Store
+.pytest_cache/
+screenshots/
+venv/

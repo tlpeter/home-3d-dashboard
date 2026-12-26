@@ -1,0 +1,5 @@
+homeassistant==2026.12.3
+numpy
+playwright
+pytest
+PyTurboJPEG
