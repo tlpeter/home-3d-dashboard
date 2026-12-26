@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-beta.3-dev
+## 0.1.0-beta.3
 
 - **Staff page**: give other people access per page, room, kind of device and device. With roles, View as, undo and a log. Nobody is restricted until you do that.
 - Restricted people can use the dashboard in a browser and in the Home Assistant phone app. What is not open is refused by the server.
