@@ -25,6 +25,7 @@ def _load(name):
 sys.modules["h3d"] = types.ModuleType("h3d")
 house = _load("house")
 upload = _load("upload")
+choices = _load("choices")
 
 SMALL = {
     "version": 1,
@@ -162,3 +163,20 @@ def test_files_outside_the_folder_are_never_written(tmp_path):
     folder = tmp_path / "home"
     upload.save_house(folder, zipped({"../../house.json": json.dumps(SMALL), "../evil.txt": "x", "/etc/evil": "x"}))
     assert sorted(str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*")) == ["home", "home/house.json"]
+
+
+def test_choices_keep_only_the_difference(tmp_path):
+    standard = ["light.a", "light.b"]
+    choice = choices.make_choice(standard, ["light.b", "switch.c"])
+    assert choice == {"add": ["switch.c"], "remove": ["light.a"]}
+    # A device that comes in the area later appears by itself.
+    assert choices.apply_choice([*standard, "light.new"], choice) == ["light.b", "light.new", "switch.c"]
+    assert choices.make_choice(standard, ["light.b", "light.a"]) is None
+    choices.save_choices(tmp_path / "home", {"one": choice})
+    assert choices.load_choices(tmp_path / "home") == {"one": choice}
+
+
+@pytest.mark.parametrize("text", ["", "[]", '{"rooms": 1}', '{"rooms": {"one": 1}}'])
+def test_broken_choices_are_ignored(tmp_path, text):
+    (tmp_path / "devices.json").write_text(text)
+    assert choices.load_choices(tmp_path) == {}

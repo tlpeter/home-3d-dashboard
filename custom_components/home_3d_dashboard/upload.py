@@ -78,8 +78,8 @@ def save_house(folder: Path, data: bytes) -> None:
         folder.mkdir(exist_ok=True)
         _keep_previous(folder)
         if image is not None:
-            _write(folder / house["ground"]["image"], image)
-        _write(folder / HOUSE_FILE, text)
+            write_file(folder / house["ground"]["image"], image)
+        write_file(folder / HOUSE_FILE, text)
     except OSError as err:
         raise HouseError("The house cannot be saved on this system.") from err
 
@@ -99,7 +99,7 @@ def _keep_previous(folder: Path) -> None:
         shutil.copyfile(folder / old["image"], keep / old["image"])
 
 
-def _write(path: Path, data: bytes) -> None:
+def write_file(path: Path, data: bytes) -> None:
     """Write next to it first, so there is never half a file."""
     new = path.with_name(f".{path.name}.new")
     new.write_bytes(data)

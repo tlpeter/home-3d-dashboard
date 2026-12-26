@@ -156,6 +156,26 @@ def test_import_is_only_for_admins(server, loop, ask, own_house):
     assert ask("admin", COMMAND)["house"]["name"] == "Imported"
 
 
+def test_choose_devices_of_a_room(server, ask, own_house):
+    command = "home_3d_dashboard/set_devices"
+    own_house.write_text(small(area="garage"))
+    assert ask("admin", COMMAND)["entities"]["one"] == ["cover.garage_door"]
+    result = ask("admin", command, room="one", entities=["switch.ac"])
+    assert result == {"entities": ["switch.ac"], "changed": True}
+    # The choice stays when the house is imported again, and the area does not change.
+    own_house.write_text(small(area="garage", name="Other name"))
+    result = ask("admin", COMMAND)
+    assert (result["entities"]["one"], result["changed"]) == (["switch.ac"], ["one"])
+    for wrong in ({"room": "one", "entities": "all"}, {"room": "one", "entities": ["all"]}, {"room": "attic", "entities": []}, {"entities": []}):
+        with pytest.raises(CommandError):
+            ask("admin", command, **wrong)
+    with pytest.raises(CommandError) as err:
+        ask("user", command, room="one", entities=[])
+    assert err.value.args[0] == "unauthorized"
+    assert ask("admin", COMMAND)["entities"]["one"] == ["switch.ac"]
+    assert ask("admin", command, room="one") == {"entities": ["cover.garage_door"], "changed": False}
+
+
 def test_reload_and_remove(server, loop, ask):
     async def entry(method, path=""):
         url = f"{server.url}/api/config/config_entries/entry/{server.entry}{path}"

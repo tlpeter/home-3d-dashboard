@@ -10,6 +10,7 @@ A Home Assistant dashboard with a 3D model of your home, and a **Staff page** wh
 - **Rooms**: the same rooms without 3D, for a device that cannot show it.
 - **Climate, Cameras, Music and Outside**: pages with one kind of device, or everything outside.
 - **English and Dutch**, in the language of Home Assistant.
+- **Choose devices**: add or remove devices in a room, from the dashboard itself. This does not change the areas in Home Assistant.
 - **Control**: lights, climate, blinds, music, fans, valves and switches. Garage doors, gates, doors, locks, and water and gas valves are only shown.
 - **Outside**: a photo of the ground, fences, sheds and cameras. A camera picture is renewed every ten seconds; tap it for live view.
 - **Your own house**: from a [house file](HOUSE_FILE.md). Rooms get their devices from the areas in Home Assistant.

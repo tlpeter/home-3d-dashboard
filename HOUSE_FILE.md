@@ -81,6 +81,10 @@ A good start is a copy of the example: [example_house.json](custom_components/ho
 
 An `id` may only have a-z, 0-9 and _.
 
+## Choosing devices in the dashboard
+
+Open a room and choose **Choose devices**. Your choice is kept in `devices.json`, next to the house file, and goes above the house file. It stays when you import a new house, as long as the room has the same `id`. A device that you add to the area later still appears by itself.
+
 ## Devices without an area
 
 Some devices from `configuration.yaml` have no unique ID, so Home Assistant cannot give them an area. Put those in `entities` of the room.

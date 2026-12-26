@@ -64,6 +64,11 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .note { background: #2a2417; color: #ffdca0; border-radius: 16px; padding: 10px 16px; font-size: 14px; }
 .note.bad { background: #3a1714; color: #ffc9bd; }
 label.pill { display: inline-flex; align-items: center; cursor: pointer; flex: none; } label.link { cursor: pointer; text-decoration: underline; min-height: 32px; display: inline-flex; align-items: center; flex: none; }
+.choose { align-self: flex-start; flex: none; }
+.search { width: 100%; min-height: 44px; border-radius: 22px; border: 1px solid var(--line); background: #0e0f11; padding: 0 16px; }
+.choices { display: flex; flex-direction: column; max-height: 46vh; overflow: auto; }
+.choice { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 2px; cursor: pointer; border-bottom: 1px solid var(--card2); }
+.choice > span { min-width: 0; display: flex; flex-direction: column; } .choice input { width: 24px; height: 24px; accent-color: var(--hot); flex: none; }
 .menu { display: none; }
 .narrow .menu { display: grid; }
 .narrow header > .row { justify-content: flex-start; }

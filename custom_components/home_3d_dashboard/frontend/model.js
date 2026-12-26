@@ -102,6 +102,25 @@ export function sortDevices(ids, states) {
   return out;
 }
 
+const SHOWN = ["light", "climate", "cover", "media_player", "fan", "switch", "valve", "lock", "camera"];
+
+/* The devices you can choose for a room: first what is in it, then the rest of
+   its area, and with a search text everything that fits. */
+export function choosable(chosen, areaId, hass, text = "", limit = 60) {
+  const { states, entities = {}, devices = {}, areas = {} } = hass, find = text.trim().toLowerCase();
+  const list = Object.values(states).filter(s => {
+    const d = domain(s.entity_id);
+    return SHOWN.includes(d) || (d === "sensor" && ["temperature", "humidity"].includes(s.attributes.device_class));
+  }).map(s => {
+    const known = entities[s.entity_id], area = known?.area_id || devices[known?.device_id]?.area_id || null;
+    return { id: s.entity_id, name: s.attributes.friendly_name || s.entity_id, area: areas[area]?.name || "", here: Boolean(areaId) && area === areaId, on: chosen.includes(s.entity_id), hidden: Boolean(known?.hidden || known?.entity_category) };
+  });
+  for (const id of chosen) if (!states[id]) list.push({ id, name: id, area: "", here: false, on: true, hidden: false });
+  const fits = list.filter(e => (find ? `${e.name} ${e.id} ${e.area}`.toLowerCase().includes(find) : e.on || (e.here && !e.hidden)));
+  fits.sort((a, b) => b.on - a.on || b.here - a.here || a.name.localeCompare(b.name));
+  return { list: fits.slice(0, limit), more: Math.max(0, fits.length - limit) };
+}
+
 export const canDim = s => (s.attributes.supported_color_modes || []).some(m => m !== "onoff" && m !== "unknown");
 /* Doors and gates are only shown, not moved: nobody can see from here if the way is clear. */
 export const isEntrance = s => ["garage", "gate", "door"].includes(s.attributes.device_class);

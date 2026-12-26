@@ -17,7 +17,7 @@ from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN, PANEL_ELEMENT, PANEL_URL, STATIC_URL
 from .view import GroundView, HouseView
-from .websocket import ws_get_house
+from .websocket import ws_get_house, ws_set_devices
 
 KEY_READY = f"{DOMAIN}_ready"
 
@@ -34,6 +34,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ]
         )
         websocket_api.async_register_command(hass, ws_get_house)
+        websocket_api.async_register_command(hass, ws_set_devices)
         hass.http.register_view(GroundView())
         hass.http.register_view(HouseView())
         hass.data[KEY_READY] = True

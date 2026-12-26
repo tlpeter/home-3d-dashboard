@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { translator, words } from "../custom_components/home_3d_dashboard/frontend/words.js";
-import { blockHasFloor, centre, inside, onBlock, roomLook, sortDevices, toBlock, walls } from "../custom_components/home_3d_dashboard/frontend/model.js";
+import { blockHasFloor, centre, choosable, inside, onBlock, roomLook, sortDevices, toBlock, walls } from "../custom_components/home_3d_dashboard/frontend/model.js";
 
 const house = JSON.parse(readFileSync(new URL("../custom_components/home_3d_dashboard/example_house.json", import.meta.url)));
 const two = {
@@ -84,4 +84,13 @@ test("every text of the panel has a Dutch translation", () => {
   assert.deepEqual(used.filter(text => !words.nl[text]), []);
   assert.equal(translator("nl-NL")("Now {t}°", { t: 20 }), "Nu 20°");
   assert.equal(translator("en")("Lights"), "Lights");
+});
+
+test("choosing devices: the room first, then its area, and search finds all", () => {
+  const states = { ...state("light.a", "on", { friendly_name: "Lamp" }), ...state("switch.b", "on", { friendly_name: "Plug" }), ...state("light.c", "on", { friendly_name: "Far lamp" }), ...state("switch.lock", "on"), ...state("automation.x", "on") };
+  const hass = { states, areas: { k: { area_id: "k", name: "Kitchen" } }, devices: { d: { area_id: "k" } }, entities: { "switch.b": { device_id: "d" }, "switch.lock": { area_id: "k", entity_category: "config" } } };
+  assert.deepEqual(choosable(["light.a", "light.gone"], "k", hass).list.map(e => e.id), ["light.a", "light.gone", "switch.b"].sort((a, b) => (a === "switch.b") - (b === "switch.b")));
+  assert.deepEqual(choosable([], "k", hass, "LAMP").list.map(e => e.id).sort(), ["light.a", "light.c"]);
+  assert.equal(choosable([], "k", hass, "automation").list.length, 0);
+  assert.equal(choosable([], "k", hass, "l", 1).list.length, 1);
 });

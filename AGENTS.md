@@ -11,6 +11,7 @@ The roadmap is in `README.md`. The code is in `custom_components/home_3d_dashboa
 
 - `house.py`: reads and checks the house file. It does not use Home Assistant.
 - `websocket.py`: sends the house and the devices of every room to the panel.
+- `choices.py`: the devices that the admin chose per room, kept in `devices.json`.
 - `view.py`: sends the photo of the ground and receives an imported house, for admins only. `upload.py` checks and saves the import.
 - `frontend/panel.js` and `panel.css.js`: the panel. `house3d.js`: the 3D house. `model.js`: calculations without a screen. `words.js`: the Dutch texts.
 - `frontend/three.js`: made by `npm run build:three`, never edit it by hand. Add new parts of three.js in `tools/three-entry.js`.

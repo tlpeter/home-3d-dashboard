@@ -2,7 +2,7 @@
    What someone may do is decided by Home Assistant, never by this file. */
 import css from "./panel.css.js";
 import { translator } from "./words.js";
-import { canDim, isEntrance, isKnown, roomLook, sortDevices } from "./model.js";
+import { canDim, choosable, isEntrance, isKnown, roomLook, sortDevices } from "./model.js";
 
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const icon = {
@@ -27,8 +27,9 @@ class Home3DDashboardPanel extends HTMLElement {
     const root = this.shadowRoot;
     root.addEventListener("click", e => this.click(e));
     root.addEventListener("keydown", e => { if (e.target.matches("label[role=button]") && ["Enter", " "].includes(e.key)) { e.preventDefault(); e.target.querySelector("input").click(); } });
-    root.addEventListener("input", e => { if (e.target.type === "range") { this.sliding = true; this.paint(e.target); } });
+    root.addEventListener("input", e => { if (e.target.type === "search") { this.edit.text = e.target.value; this.fillChoices(); return; } if (e.target.type === "range") { this.sliding = true; this.paint(e.target); } });
     root.addEventListener("change", e => {
+      if (e.target.type === "checkbox") { const { id } = e.target.dataset, { chosen } = this.edit; this.edit.chosen = e.target.checked ? [...chosen, id] : chosen.filter(x => x !== id); return; }
       if (e.target.type === "file") { this.importHouse(e.target.files[0]); e.target.value = ""; return; }
       if (e.target.type === "range") this.slide(e.target); });
   }
@@ -97,7 +98,7 @@ class Home3DDashboardPanel extends HTMLElement {
 
   /* --- pages --- */
   render() {
-    this.drop(); this.seen = {};
+    this.edit = null; this.drop(); this.seen = {};
     const { t } = this, { house, source } = this.data, tab = (id, text) => `<button data-do="page" data-id="${id}" ${this.page === id ? 'aria-current="page"' : ""}>${svg(id)}${t(text)}</button>`;
     const floors = [["all", t("All")], ...(house.rooms.some(r => r.floor === OUTSIDE) ? [[OUTSIDE, t("Outside")]] : []), ...house.floors.map(f => [f.id, f.name])];
     this.shadowRoot.innerHTML = `<style>${css}</style><div class="app ${this._narrow ? "narrow" : ""}">
@@ -192,7 +193,7 @@ class Home3DDashboardPanel extends HTMLElement {
     const looks = Object.fromEntries(house.rooms.map(r => [r.id, roomLook(this.ids(r.id), states)]));
     this.view3d?.setLooks(looks);
     const side = this.shadowRoot.querySelector(".side"), list = this.shadowRoot.querySelector(".rooms"), kinds = this.shadowRoot.querySelector(".kinds");
-    if (side && !this.sliding) this.fill(side, this.eye ? this.eyeHtml(house.cameras.find(c => c.id === this.eye), states) : this.roomHtml(this.find(this.room), states));
+    if (side && !this.sliding && !this.edit) this.fill(side, this.eye ? this.eyeHtml(house.cameras.find(c => c.id === this.eye), states) : this.roomHtml(this.find(this.room), states));
     if (list) this.fill(list, this.roomsHtml(looks, states));
     if (kinds && !this.sliding) this.fill(kinds, this.kindsHtml(states));
   }
@@ -258,8 +259,44 @@ class Home3DDashboardPanel extends HTMLElement {
   roomHtml(room, states) {
     const d = sortDevices(this.ids(room.id), states), f = this.data.house.floors.find(x => x.id === room.floor), body = this.cards(d);
     return `<div class="title"><h2>${esc(room.name)}</h2><div class="chips">${d.temperature ? `<span class="tag">${this.value(d.temperature)}</span>` : ""}${d.humidity ? `<span class="tag">${this.value(d.humidity)}</span>` : ""}<span class="tag">${f ? esc(f.name) : this.t("Outside")}</span></div></div>
-      ${body || `<div class="card"><h3>${this.t("No devices here yet")}</h3><p class="soft">${room.area ? this.t("Add devices to the area “{name}” in Home Assistant, or choose another area for this room in the house file.", { name: esc(room.area) }) : this.t("Give this room an area in the house file.")}</p></div>`}`;
+      ${body || `<div class="card"><h3>${this.t("No devices here yet")}</h3><p class="soft">${room.area ? this.t("Add devices to the area “{name}” in Home Assistant, or choose another area for this room in the house file.", { name: esc(room.area) }) : this.t("Give this room an area in the house file.")}</p></div>`}
+      <button class="pill choose" data-do="edit" data-key="edit">${this.t("Choose devices")}</button>`;
   }
+
+  /* --- choosing the devices of a room --- */
+  startEdit() {
+    const { t } = this, room = this.find(this.room), side = this.shadowRoot.querySelector(".side"); if (!side) return;
+    this.edit = { room: room.id, chosen: [...this.ids(room.id)], text: "" }; this.seen = {};
+    side.innerHTML = `<div class="title"><h2>${esc(room.name)}</h2></div><div class="card"><h3>${t("Choose devices")}</h3>
+      <p class="soft small">${t("This only changes what you see here. Nothing changes in the areas of Home Assistant.")}</p>
+      <input type="search" class="search" placeholder="${t("Search all devices")}" aria-label="${t("Search all devices")}">
+      <p class="note bad" role="alert" hidden></p><div class="choices"></div>
+      <div class="chips"><button class="pill main" data-do="save">${t("Save")}</button><button class="pill" data-do="cancel">${t("Cancel")}</button>${(this.data.changed || []).includes(room.id) ? `<button class="pill" data-do="standard">${t("Back to standard")}</button>` : ""}</div></div>`;
+    this.fillChoices();
+  }
+
+  fillChoices() {
+    const { t } = this, { room, chosen, text } = this.edit, wanted = this.find(room).area, { areas = {} } = this._hass;
+    const area = Object.values(areas).find(a => a.area_id === wanted || a.name.toLowerCase() === String(wanted).toLowerCase())?.area_id;
+    const { list, more } = choosable(chosen, area, this._hass, text);
+    this.shadowRoot.querySelector(".choices").innerHTML = (list.map(e => `<label class="choice"><input type="checkbox" data-id="${esc(e.id)}" ${chosen.includes(e.id) ? "checked" : ""}><span><span class="name">${esc(e.name)}</span><span class="soft small name">${esc([e.area, e.id].filter(Boolean).join(", "))}</span></span></label>`).join("") || `<p class="soft">${t("Nothing found.")}</p>`)
+      + (more ? `<p class="soft small">${t("And {n} more. Type more letters to find them.", { n: more })}</p>` : "");
+  }
+
+  async saveEdit(entities) {
+    const { edit } = this; if (!edit || edit.busy) return; edit.busy = true;
+    try {
+      const answer = await this._hass.callWS({ type: "home_3d_dashboard/set_devices", room: edit.room, ...(entities ? { entities } : {}) });
+      this.data.entities[edit.room] = answer.entities;
+      this.data.changed = [...(this.data.changed || []).filter(id => id !== edit.room), ...(answer.changed ? [edit.room] : [])];
+      if (this.edit === edit) this.stopEdit(); else this.update();
+    } catch {
+      edit.busy = false; const alert = this.edit === edit && this.shadowRoot.querySelector(".side [role=alert]");
+      if (alert) { alert.hidden = false; alert.textContent = this.t("The devices could not be saved."); }
+    }
+  }
+
+  stopEdit() { this.edit = null; this.seen = {}; this.update(); }
 
   /* The cards of a room. With `types` only those kinds. */
   cards(all, types) {
@@ -330,16 +367,16 @@ class Home3DDashboardPanel extends HTMLElement {
 
   /* --- what you do --- */
   show(floor) {
-    this.floor = floor; this.eye = null;
+    this.floor = floor; this.eye = null; this.edit = null; this.seen = {};
     const rooms = this.data.house.rooms.filter(r => r.floor === floor);
     if (rooms.length && !rooms.some(r => r.id === this.room)) this.room = rooms[0].id;
     this.shadowRoot.querySelectorAll("[data-do=floor]").forEach(b => b.setAttribute("aria-pressed", b.dataset.id === floor));
     this.view3d?.set({ floor, selected: this.room, camera: null }); this.update();
   }
 
-  pick(id) { this.room = id; this.eye = null; this.view3d?.set({ selected: id, camera: null }); this.update(); }
+  pick(id) { this.room = id; this.eye = null; this.edit = null; this.seen = {}; this.view3d?.set({ selected: id, camera: null }); this.update(); }
 
-  look(id) { this.eye = id; this.view3d?.set({ camera: id }); this.update(); }
+  look(id) { this.eye = id; this.edit = null; this.seen = {}; this.view3d?.set({ camera: id }); this.update(); }
 
   call(domain, service, data) {
     // Home Assistant shows the message itself when something is refused.
@@ -357,6 +394,10 @@ class Home3DDashboardPanel extends HTMLElement {
       case "turn": this.view3d?.turn(Number(id)); break;
       case "room": this.pick(id); break;
       case "eye": this.look(id); break;
+      case "edit": this.startEdit(); break;
+      case "save": this.saveEdit(this.edit.chosen); break;
+      case "standard": this.saveEdit(null); break;
+      case "cancel": this.stopEdit(); break;
       case "more": this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: id } })); break;
       case "open": this.eye = null; this.room = id; this.floor = this.find(id).floor; this.page = "house"; this.render(); break;
       case "toggle": { // A partly lit room is switched off first.

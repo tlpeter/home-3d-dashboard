@@ -242,6 +242,25 @@ def test_text_from_the_house_file_is_never_code(run, own_house):
     run(test)
 
 
+def test_choose_devices(run):
+    async def test(page):
+        await page.get_by_role("button", name="Choose devices").click()
+        await page.get_by_role("checkbox", name="Bed Light").uncheck()
+        await page.get_by_role("searchbox").fill("orchard")
+        await page.get_by_role("checkbox", name="Orchard").check()
+        await page.get_by_role("button", name="Save").click()
+        await page.locator(".side .card", has_text="Orchard").wait_for()
+        assert await page.get_by_role("switch", name="Bed Light").count() == 0
+        await page.reload()
+        await page.locator(".side .card", has_text="Orchard").wait_for()
+        await page.get_by_role("button", name="Choose devices").click()
+        await page.get_by_role("button", name="Back to standard").click()
+        await page.get_by_role("switch", name="Bed Light").wait_for()
+        assert await page.locator(".side .card", has_text="Orchard").count() == 0
+
+    run(test)
+
+
 def test_import_a_house(run, own_house, tmp_path):
     house = {
         "version": 1,

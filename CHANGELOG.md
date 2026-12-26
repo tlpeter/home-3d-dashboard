@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-beta.2-dev
+
+- Choose the devices of a room in the dashboard: add, remove, or go back to the standard list. The areas in Home Assistant do not change.
+
 ## 0.1.0-beta.1
 
 First version that can be installed. Only admins can open it.
