@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard with a 3D model of your home, and a **Staff page** where the admin decides who can see and control what.
 
-> **Status: first beta (0.1.0-beta.1), for admins only.** The 3D house and the control of rooms work. The Staff page does not exist yet: giving other people access is not possible and not proven (see [Roadmap](#roadmap)).
+> **Status: beta (0.1.0-beta.2), for admins only.** The 3D house and the control of rooms work. The Staff page does not exist yet: giving other people access is not possible and not proven (see [Roadmap](#roadmap)).
 
 ## What works now
 
@@ -15,7 +15,7 @@ A Home Assistant dashboard with a 3D model of your home, and a **Staff page** wh
 - **Outside**: a photo of the ground, fences, sheds and cameras. A camera picture is renewed every ten seconds; tap it for live view.
 - **Your own house**: from a [house file](HOUSE_FILE.md). Rooms get their devices from the areas in Home Assistant.
 
-It is tested with demo devices in Home Assistant 2026.12.3. It has not been tried on a real wall tablet or with real devices.
+It is tested with demo devices in Home Assistant 2026.12.3. The first beta also runs in one real home. Other homes, tablets and devices can behave differently.
 
 ## Installation
 
@@ -84,9 +84,9 @@ Your house file, photos and camera positions stay in your own Home Assistant and
 | --- | --- | --- |
 | 0 | Proof of the permissions: one test user, one lamp, after a backup | Next, needed before phase 3 |
 | 1 | Clickable design | Done |
-| 2 | Base: integration, panel and 3D house | In 0.1.0-beta.1, to be tried at home |
+| 2 | Base: integration, panel and 3D house | Done, in beta |
 | 3 | Staff page | Open |
-| 4 | Other pages | Climate, Cameras, Music and Outside in 0.1.0-beta.1; Energy is open |
+| 4 | Other pages | Climate, Cameras, Music and Outside in beta; Energy is open |
 | 5 | Finishing: speed on a tablet, phone layout, documentation | Open |
 
 If phase 0 fails, the approach to permissions changes before the Staff page is built. Until then the dashboard stays for admins only.
