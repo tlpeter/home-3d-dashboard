@@ -1,0 +1,12 @@
+# Real house data: never commit
+private/
+
+# Secrets and local files
+.env
+secrets.yaml
+*.log
+
+# Build and tools
+node_modules/
+__pycache__/
+.DS_Store
