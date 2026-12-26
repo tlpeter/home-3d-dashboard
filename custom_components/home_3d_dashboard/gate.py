@@ -44,7 +44,7 @@ OPEN = {
     "manifest/get", "integration/setup_info", "subscribe_bootstrap_integrations", "sensor/numeric_device_classes",
     "brands/access_token", "recorder/info", "lovelace/resources",
     "mobile_app/push_notification_channel", "mobile_app/push_notification_confirm",
-    f"{DOMAIN}/house",
+    f"{DOMAIN}/house", f"{DOMAIN}/energy",  # these check the person themselves
 }
 # These are about one device: only when the person may see it.
 PER_ENTITY = {

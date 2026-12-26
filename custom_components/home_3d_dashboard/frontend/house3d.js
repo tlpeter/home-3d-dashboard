@@ -1,6 +1,6 @@
 /* The 3D house. It is drawn from a house file and only when something changes. */
 import * as T from "./three.js";
-import { CUT, blockHasFloor, centre, inside, onBlock, toBlock, walls } from "./model.js";
+import { CUT, blockHasFloor, centre, inside, onBlock, toBlock, useHue, walls } from "./model.js";
 
 const WARM = new T.Color(1, 0.62, 0.3), PI = Math.PI;
 
@@ -425,16 +425,30 @@ export class House3D {
         o = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshBasicMaterial({ map: this.glowing, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
         o.rotation.x = -PI / 2; (f ? this.floors[f.id] : this.outside).add(o); this.shine.set(key(l), o);
       }
-      o.position.set(l.x, (f?.elevation || 0) + 0.08, l.y); o.visible = l.level > 0; o.material.opacity = 0.25 + l.level * 0.5; o.material.color.set(l.color || "#ffffff");
+      o.position.set(l.x, (f?.elevation || 0) + 0.08, l.y); o.visible = l.level > 0; o.userData.opacity = 0.25 + l.level * 0.5; o.material.opacity = this.use ? 0 : o.userData.opacity; o.material.color.set(l.color || "#ffffff");
     }
     this.ask();
   }
 
+  /* Colour the rooms by the power they use now: { room: watt }. null: back to the lights. */
+  setUse(use) {
+    if (JSON.stringify(use) === JSON.stringify(this.use ?? null)) return;
+    this.use = use; this.glow(); this.ask();
+  }
+
   glow() {
+    const { use } = this;
+    for (const o of this.shine.values()) if (o.parent) o.material.opacity = use ? 0 : o.userData.opacity ?? o.material.opacity;
     for (const [id, own] of Object.entries(this.rooms)) {
+      if (use || this.tinted) for (const key in own) {
+        const m = own[key]; m.userData.warm ??= m.emissive.clone(); m.userData.plain ??= m.color.clone(); m.color.copy(m.userData.plain);
+        if (use && id in use) { m.emissive.setHSL(useHue(use[id]) / 360, 0.9, 0.45); m.color.multiplyScalar(0.3); m.emissiveIntensity = key === "floor" ? 0.9 : 0.4; } else { m.emissive.copy(m.userData.warm); m.emissiveIntensity = 0; }
+      }
+      if (use) continue;
       const light = this.looks[id]?.light || 0;
       for (const key in own) own[key].emissiveIntensity = light * (key === "floor" ? 0.7 : 0.45);
     }
+    this.tinted = Boolean(use);
     for (const g of this.glows) g.m.opacity = this.lit(g.room) ? 0.25 + this.lit(g.room) * 0.6 : 0;
     for (const b of this.bulbs) b.o.visible = this.lit(b.room) > 0;
     for (const w of this.windows) {

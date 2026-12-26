@@ -8,6 +8,7 @@ import zipfile
 
 import pytest
 
+import energy_demo
 from ha_server import Server
 
 playwright = pytest.importorskip("playwright.async_api")
@@ -28,8 +29,15 @@ def loop():
 @pytest.fixture(scope="module")
 def server(tmp_path_factory, loop):
     server = Server(tmp_path_factory.mktemp("ha"))
-    loop.run_until_complete(server.start())
-    loop.run_until_complete(server.add_dashboard())
+    energy_demo.prepare(server)
+
+    async def start():
+        await server.start()
+        await server.add_dashboard()
+        async with server.socket("admin") as ws:
+            await energy_demo.fill(ws)
+
+    loop.run_until_complete(start())
     yield server
     server.stop()
 
@@ -425,6 +433,58 @@ def test_staff_page_on_a_phone(run):
         await page.locator(".person", has_text="Test Admin").wait_for()
 
     run(test)
+
+
+def test_energy_page(run):
+    async def test(page):
+        await page.locator("nav button", has_text="Energy").click()
+        await page.locator(".big", has_text="1.5 kW").wait_for()
+        await page.get_by_text("€0.25 per kWh").wait_for()
+        await page.get_by_text("€0.38 per hour").wait_for()  # 1.5 kW for a quarter of a euro
+        assert await page.locator(".bars button").count() == 48
+        await page.locator(".bars button").nth(3).click()
+        await page.locator(".tag", has_text="€0.200").wait_for()
+        await page.locator(".use-line", has_text="Boiler").get_by_text("1.2 kW").wait_for()
+        for text in ("Solar panels", "Battery", "Sent back", "Water"):  # not set up, so not there
+            assert await page.locator(".energy-grid").get_by_text(text, exact=True).count() == 0
+        # The admin chooses what to see of the charger.
+        await page.get_by_role("button", name="Choose sensors").click()
+        await page.get_by_role("searchbox").fill("wi-fi")
+        await page.wait_for_timeout(11000)  # new numbers do not close it
+        await page.get_by_role("checkbox", name="Test charger wi-fi").check()
+        await page.get_by_role("button", name="Save").click()
+        await page.locator(".charger .row", has_text="80 %").wait_for()
+        await page.get_by_role("button", name="Choose sensors").click()
+        await page.get_by_role("button", name="Back to standard").click()
+        await page.locator(".charger .row", has_text="80 %").wait_for(state="detached")
+
+    run(test)
+
+
+def test_usage_colours_in_the_house(run):
+    async def test(page):
+        await page.get_by_role("button", name="Usage", exact=True).click()
+        await page.locator(".labels .label", has_text="Kitchen 1.28 kW").wait_for()
+        await page.locator(".labels .label", has_text="Bedroom").wait_for(state="detached")
+        assert await page.locator(".lights .light").count() == 0
+        await page.get_by_role("button", name="Usage", exact=True).click()
+        await page.locator(".lights .light").first.wait_for()
+        assert await page.locator(".labels .label", has_text="kW").count() == 0
+
+    run(test)
+
+
+def test_energy_page_of_a_restricted_person(run, give):
+    give[1](ACCESS | {"pages": ["energy"]})
+
+    async def test(page):
+        await page.locator(".big", has_text="1.5 kW").wait_for()
+        assert [t.strip() for t in await page.locator("nav button").all_inner_texts()] == ["Energy"]
+        await page.locator(".use-line", has_text="Cooker").wait_for()  # its room is open
+        for text in ("Boiler", "Choose sensors"):
+            assert await page.get_by_text(text).count() == 0
+
+    run(test, "user")
 
 
 def test_camera_picture_and_missing_photo(run, own_house):

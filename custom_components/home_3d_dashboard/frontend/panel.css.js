@@ -35,6 +35,14 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .light.on { background: var(--c); border-color: #fff; color: #1a1206; box-shadow: 0 0 14px 4px var(--c); } .light.off { opacity: .5; border-style: dashed; }
 .light.moving { cursor: grab; touch-action: none; border-color: #8dbaff; } .light.now { cursor: grabbing; outline: 3px solid #3f8cff; outline-offset: 2px; z-index: 2; }
 .tip { display: none; position: absolute; top: 31px; left: 50%; transform: translateX(-50%); max-width: 130px; overflow: hidden; text-overflow: ellipsis; padding: 2px 8px; border-radius: 9px; background: rgba(10,11,13,.86); color: var(--text); font-size: 11px; white-space: nowrap; pointer-events: none; } .named .tip { display: block; }
+.energy-grid { columns: 320px; column-gap: 14px; } .energy-grid > .card { break-inside: avoid; margin-bottom: 14px; }
+.label b { color: var(--c); font-weight: 500; } .label[aria-pressed=true] b { color: inherit; }
+.big { font-size: 44px; font-weight: 500; letter-spacing: -.03em; line-height: 1; } .hot { color: var(--warm); font-weight: 500; }
+.bars { display: flex; height: 96px; margin-top: 6px; } .bars button { position: relative; flex: 1; min-width: 0; padding: 0; } .bars span { position: absolute; left: 10%; right: 10%; min-height: 3px; border-radius: 3px; } .bars .past { opacity: .4; } .bars .now span { outline: 2px solid #fff; outline-offset: 1px; } .bars [aria-pressed=true]:not(.now) span { outline: 2px solid var(--soft); }
+.hours { display: flex; } .hours span { flex: 1; }
+table { width: 100%; border-collapse: collapse; } th { font-weight: 500; text-align: left; } thead th { color: var(--soft); font-size: 13px; } td, th { padding: 8px 6px 8px 0; vertical-align: top; } td, thead th { text-align: right; padding-right: 0; } tbody tr { border-top: 1px solid var(--line); }
+.use-line { display: flex; flex-direction: column; gap: 4px; } .meter { flex: 1; height: 6px; border-radius: 3px; background: var(--card2); overflow: hidden; } .meter span { display: block; height: 100%; border-radius: 3px; background: var(--hot); }
+.usage { position: absolute; left: 14px; bottom: 14px; display: flex; align-items: center; gap: 6px; } .usage[aria-pressed=true] { background: #fff; color: #111; }
 .movebar .chips { flex: none; } .movebar:empty { display: none; } button.link { text-decoration: underline; min-height: 32px; padding: 0; }
 .picture { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #0b0c0e; display: grid; place-items: center; padding: 0; }
 .picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .picture img[hidden] { display: none; }
@@ -94,7 +102,7 @@ label.pill { display: inline-flex; align-items: center; cursor: pointer; flex: n
 @container (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   nav { grid-row: 2; flex-direction: row; gap: 2px; justify-content: safe center; overflow-x: auto; padding: 8px 6px; border-top: 1px solid var(--card2); }
-  nav button { min-height: 52px; min-width: 52px; flex: 1; max-width: 96px; font-size: 11px; border-radius: 18px; }
+  nav button { min-height: 52px; min-width: 43px; padding: 0; flex: 1; max-width: 96px; font-size: 11px; border-radius: 18px; }
   main { padding: 14px 14px 20px; } h1 { font-size: 26px; }
   .house { display: flex; flex-direction: column; flex: none; } .stage { height: 46vh; min-height: 280px; flex: none; } .side { overflow: visible; }
   .chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; margin: 0 -14px; padding: 2px 14px; } .chip { flex: none; }
@@ -102,5 +110,6 @@ label.pill { display: inline-flex; align-items: center; cursor: pointer; flex: n
   .staff-grid { grid-template-columns: minmax(0, 1fr); } .chosen .people, .wide-only { display: none; } .back { display: block; flex: none; }
   .detail > .row { justify-content: flex-start; } .lines { flex-wrap: wrap; } .lines .levels { width: 100%; } .levels button { flex: 1; }
 }
+@container (max-width: 430px) { nav button { font-size: 10px; } .energy-grid { columns: 1; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 `;

@@ -1,0 +1,1 @@
+{"domain": "ocpp", "name": "Made-up energy devices for the tests", "codeowners": [], "config_flow": true, "documentation": "https://example.com", "iot_class": "calculated", "version": "1.0.0"}

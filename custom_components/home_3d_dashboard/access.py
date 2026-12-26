@@ -12,7 +12,7 @@ from typing import Any
 from .house import ENTITY
 
 NONE, VIEW, CONTROL = 0, 1, 2
-PAGES = ("house", "rooms", "climate", "cameras", "music", "outside")
+PAGES = ("house", "rooms", "climate", "cameras", "music", "outside", "energy")
 KINDS = (
     "light", "climate", "cover", "camera", "media_player", "fan", "valve", "switch", "lock", "sensor",
 )

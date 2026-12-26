@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-beta.5-dev
+
+- **Energy** page: use and cost of this moment, the price per hour, today and this month, the biggest users and the car charger. It uses the energy settings of Home Assistant and leaves out what you do not have.
+- **Usage** in the 3D house: colour the rooms by the power they use now.
+- Only admins see this, until you open the Energy page for somebody on the Staff page. Then that person sees the use and costs of the whole house.
+
 ## 0.1.0-beta.4
 
 - **Lights in the 3D house**: every light is a point in its room. It shines when the light is on, in its own colour. Tap it to switch it.

@@ -2,13 +2,15 @@
    What someone may do is decided by Home Assistant, never by this file. */
 import css from "./panel.css.js";
 import { translator } from "./words.js";
+import { EnergyPage } from "./energy.js";
 import { StaffPage } from "./staff.js";
-import { canDim, choosable, isEntrance, isKnown, keepIn, lightPlaces, roomLook, sortDevices } from "./model.js";
+import { canDim, choosable, isEntrance, isKnown, keepIn, lightPlaces, roomLook, sortDevices, useHue, watt } from "./model.js";
 
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const icon = {
   house: "M12 3 2 11.5h3V21h5v-6h4v6h5v-9.5h3z", rooms: "M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z", menu: "M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z",
   camera: "M4 6h11v4l5-3v10l-5-3v4H4z", cameras: "M4 6h11v4l5-3v10l-5-3v4H4z", climate: "M10 14.5V5a2 2 0 1 1 4 0v9.5a4.5 4.5 0 1 1-4 0z", music: "M9 4l11-2v13.5a3 3 0 1 1-2-2.8V6.5l-7 1.3v10.7a3 3 0 1 1-2-2.8z", outside: "M12 2l6 8h-3l4 6h-6v6h-2v-6H5l4-6H6z",
+  energy: "M13 2 4 14h6l-1 8 9-12h-6z",
   staff: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4 0-8 2-8 5v3h16v-3c0-3-4-5-8-5zm8-2a3.500 3.500 0 1 0-1.600-6.600 6 6 0 0 1 0 6.200A3.500 3.500 0 0 0 17 11zm1 2.100c1.400 1.200 2 2.900 2 4.900v3h4v-3c0-2.700-3-4.500-6-4.900z",
   light: "M9 21h6v-2H9zm3-19a7 7 0 0 0-4 12.700V17h8v-2.300A7 7 0 0 0 12 2z",
   left: "M12 5V1L6.500 6.500 12 12V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-8z", right: "M12 5V1l5.500 5.500L12 12V8a5 5 0 1 0 5 5h2a7 7 0 1 1-7-8z",
@@ -20,7 +22,7 @@ const has = (s, bit) => ((s.attributes.supported_features || 0) & bit) !== 0;
 const OUTSIDE = "outside";
 /* Pages that show one kind of device of every room. */
 const KINDS = { climate: ["climate"], cameras: ["camera"], music: ["media_player"] };
-const PAGES = { house: "House", rooms: "Rooms", climate: "Climate", cameras: "Cameras", music: "Music", outside: "Outside" };
+const PAGES = { house: "House", rooms: "Rooms", climate: "Climate", cameras: "Cameras", music: "Music", outside: "Outside", energy: "Energy" };
 
 class Home3DDashboardPanel extends HTMLElement {
   static PAGES = PAGES;
@@ -29,14 +31,15 @@ class Home3DDashboardPanel extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this.page = "house"; this.floor = "all"; this.room = null; this.seen = {};
-    this.staff = new StaffPage(this, esc);
+    this.staff = new StaffPage(this, esc); this.energy = new EnergyPage(this, esc);
     const root = this.shadowRoot;
     root.addEventListener("click", e => this.click(e));
     for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) root.addEventListener(type, e => this.dragLight(e));
     root.addEventListener("keydown", e => this.nudgeLight(e));
     root.addEventListener("keydown", e => { if (e.target.matches("label[role=button]") && ["Enter", " "].includes(e.key)) { e.preventDefault(); e.target.querySelector("input").click(); } });
-    root.addEventListener("input", e => { if (e.target.type === "search") { this.edit.text = e.target.value; this.fillChoices(); return; } if (e.target.type === "range") { this.sliding = true; this.paint(e.target); } });
+    root.addEventListener("input", e => { if (e.target.type === "search" && "energy" in e.target.dataset) { this.energy.search(e.target.value); return; } if (e.target.type === "search") { this.edit.text = e.target.value; this.fillChoices(); return; } if (e.target.type === "range") { this.sliding = true; this.paint(e.target); } });
     root.addEventListener("change", e => {
+      if (e.target.type === "checkbox" && "energy" in e.target.dataset) { this.energy.check(e.target.dataset.id, e.target.checked); return; }
       if (e.target.type === "checkbox") { const { id } = e.target.dataset, { chosen } = this.edit; this.edit.chosen = e.target.checked ? [...chosen, id] : chosen.filter(x => x !== id); return; }
       if (e.target.type === "file") { this.importHouse(e.target.files[0]); e.target.value = ""; return; }
       if (e.target.type === "range") this.slide(e.target); });
@@ -69,8 +72,8 @@ class Home3DDashboardPanel extends HTMLElement {
   top() { this.shadowRoot.querySelector("main")?.scrollTo(0, 0); }
 
   /* The admin looks at the dashboard of somebody else. The buttons do nothing then. */
-  async preview(id) { this.as = id; this.back = this.page; this.page = "house"; this.floor = "all"; await this.load(); }
-  async stopPreview() { this.as = null; this.page = this.back; await this.load(); }
+  async preview(id) { this.energy.data = this.energy.pick = null; this.usage = false; this.as = id; this.back = this.page; this.page = "house"; this.floor = "all"; await this.load(); }
+  async stopPreview() { this.energy.data = null; this.usage = false; this.as = null; this.page = this.back; await this.load(); }
 
   async load(quiet = false) {
     if (!quiet) this.message(this.t("Loading your home…"));
@@ -126,7 +129,7 @@ class Home3DDashboardPanel extends HTMLElement {
 
   /* --- pages --- */
   render() {
-    this.edit = this.moving = null; this.drop(); this.seen = {};
+    this.edit = this.moving = this.energy.pick = null; this.drop(); this.seen = {};
     const { t } = this, { house, source, me } = this.data, pages = this.pages(), tab = (id, text) => `<button data-do="page" data-id="${id}" ${this.page === id ? 'aria-current="page"' : ""}>${svg(id)}${t(text)}</button>`;
     const floors = [["all", t("All")], ...(house.rooms.some(r => r.floor === OUTSIDE) ? [[OUTSIDE, t("Outside")]] : []), ...house.floors.map(f => [f.id, f.name])];
     this.shadowRoot.innerHTML = `<style>${css}</style><div class="app ${this._narrow ? "narrow" : ""}">
@@ -139,11 +142,11 @@ class Home3DDashboardPanel extends HTMLElement {
         ${source === "example" && me.admin && this.page !== "staff" ? `<div class="note row"><span>${t("This is a made-up example house. Add your own house file to see your home here.")}</span>${this.importButton("pill main")}</div>` : ""}
         ${this.noPhoto && me.admin ? `<p class="note">${t("The photo of the ground was not found: {name}. Put it next to the house file.", { name: esc(house.ground.image) })}</p>` : ""}
         ${this.page === "house" ? `<div class="movebar"></div><div class="house"><div class="stage"><canvas aria-label="${t("3D view of the house. Drag to turn.")}"></canvas><div class="labels"></div><div class="lights"></div><div class="eyes"></div>
-          <div class="turn"><button class="round" data-do="turn" data-id="-45" aria-label="${t("Turn left")}">${svg("left")}</button><button class="round" data-do="turn" data-id="45" aria-label="${t("Turn right")}">${svg("right")}</button></div></div>
-          <section class="side" aria-label="${t("Room")}"></section></div><div class="row soft small"><span>${esc(house.credit)}</span>${me.admin ? `<span class="chips"><button class="link" data-do="move">${t("Move lights")}</button>${source === "own" ? this.importButton("link") : ""}</span>` : ""}</div>` : this.page ? `<div class="group ${{ rooms: "rooms", staff: "staff" }[this.page] || "kinds"}"></div>` : ""}
+          ${pages.energy ? `<button class="pill usage" data-do="usage" aria-pressed="${Boolean(this.usage)}">${svg("energy")}${t("Usage")}</button>` : ""}<div class="turn"><button class="round" data-do="turn" data-id="-45" aria-label="${t("Turn left")}">${svg("left")}</button><button class="round" data-do="turn" data-id="45" aria-label="${t("Turn right")}">${svg("right")}</button></div></div>
+          <section class="side" aria-label="${t("Room")}"></section></div><div class="row soft small"><span>${esc(house.credit)}</span>${me.admin ? `<span class="chips"><button class="link" data-do="move">${t("Move lights")}</button>${source === "own" ? this.importButton("link") : ""}</span>` : ""}</div>` : this.page ? `<div class="group ${{ rooms: "rooms", staff: "staff", energy: "energy" }[this.page] || "kinds"}"></div>` : ""}
       </main></div>`;
     this.update();
-    if (this.page === "house") this.start3d(); else if (this.page === "staff") this.staff.load();
+    if (this.page === "house") this.start3d(); else if (this.page === "staff") this.staff.load(); else if (this.page === "energy") this.energy.load();
     this.fresh = setInterval(() => this.newPictures(), 10000);
   }
 
@@ -155,6 +158,7 @@ class Home3DDashboardPanel extends HTMLElement {
   /* Camera pictures are renewed every ten seconds, only while you look. */
   newPictures() {
     if (document.hidden) return;
+    if (this.page === "energy" || this.usage) this.energy.load();
     const date = this.shadowRoot.querySelector(".date"); if (date) date.textContent = this.today();
     this.shadowRoot.querySelectorAll("img[data-picture]").forEach(i => { i.hidden = false; i.src = `${i.dataset.picture}&time=${Date.now()}`; });
   }
@@ -164,7 +168,7 @@ class Home3DDashboardPanel extends HTMLElement {
     try {
       const { House3D } = await import("./house3d.js");
       if (turn !== this.turnNo || !canvas.isConnected) return;
-      this.view3d = new House3D(canvas, house, { pick: id => this.pick(id), floor: id => this.show(id), frame: (places, eyes, lights) => { this.label(this.moving ? [] : places, [...eyes, ...lights.map(l => ({ ...l, small: true }))]); this.putEyes(this.moving ? [] : eyes); this.putLights(lights); } }, this.photo);
+      this.view3d = new House3D(canvas, house, { pick: id => this.pick(id), floor: id => this.show(id), frame: (places, eyes, lights) => { this.label(this.moving ? [] : places, [...eyes, ...(this.usage ? [] : lights).map(l => ({ ...l, small: true }))]); this.putEyes(this.moving ? [] : eyes); this.putLights(this.usage ? [] : lights); } }, this.photo);
       this.sizer = new ResizeObserver(() => this.view3d?.resize()); this.sizer.observe(canvas);
       this.view3d.set({ floor: this.floor, selected: this.room, camera: this.eye });
       this.update();
@@ -179,17 +183,17 @@ class Home3DDashboardPanel extends HTMLElement {
   /* Put the names on the rooms, and move them apart when they overlap. */
   label(places, eyes = []) {
     const box = this.shadowRoot.querySelector(".labels"); if (!box) return;
-    const key = places.map(p => p.id).join();
+    const use = this.usage && this.energy.data?.rooms || {}, power = id => (id in use ? watt(use[id], this.language) : ""), key = places.map(p => p.id + power(p.id)).join();
     if (box.dataset.key !== key) {
       box.dataset.key = key;
-      box.innerHTML = places.map(p => `<button class="label" data-do="room" data-id="${esc(p.id)}">${esc(this.find(p.id).name)}</button>`).join("");
+      box.innerHTML = places.map(p => `<button class="label" data-do="room" data-id="${esc(p.id)}">${esc(this.find(p.id).name)}${power(p.id) ? ` <b style="--c:hsl(${useHue(use[p.id])} 85% 65%)">${power(p.id)}</b>` : ""}</button>`).join("");
       this.sizes = [...box.children].map(b => [b.offsetWidth + 6, b.offsetHeight + 4]);
     }
     const w = box.parentElement.clientWidth, h = box.parentElement.clientHeight;
     const keep = (v, low, high) => Math.min(high, Math.max(low, v));
     const at = places.map((p, i) => ({ ...p, x: keep(p.x, 0, w), y: keep(p.y, 0, h), w: this.sizes[i][0], h: this.sizes[i][1] }));
     // The names also stay away from the cameras and the turn buttons.
-    const fixed = [...eyes.filter(e => e.front).map(e => ({ ...e, w: e.small ? 26 : 38, h: e.small ? 26 : 38, stay: true })), { x: w - 66, y: h - 38, w: 112, h: 56, stay: true, up: true }], all = [...at, ...fixed];
+    const fixed = [...eyes.filter(e => e.front).map(e => ({ ...e, w: e.small ? 26 : 38, h: e.small ? 26 : 38, stay: true })), { x: w - 66, y: h - 38, w: 112, h: 56, stay: true, up: true }, ...(this.pages().energy ? [{ x: 72, y: h - 38, w: 134, h: 56, stay: true, up: true }] : [])], all = [...at, ...fixed];
     for (let round = 0; round < 24; round++) {
       all.forEach((a, i) => all.slice(i + 1).forEach(b => {
         if (b.stay && a.stay) return;
@@ -259,8 +263,17 @@ class Home3DDashboardPanel extends HTMLElement {
     if (s && isKnown(s) && this.may(s)) this.call("light", s.state === "on" ? "turn_off" : "turn_on", { entity_id: id });
   }
 
+  /* Colour the rooms by what they use now. The house must be open for that. */
+  toggleUsage() {
+    this.usage = !this.usage; this.shadowRoot.querySelector(".usage")?.setAttribute("aria-pressed", this.usage);
+    if (this.moving) this.stopMoving();
+    if (this.usage) { if (!this.data.house.floors.some(f => f.id === this.floor)) this.show(this.data.house.floors[0].id); this.energy.load(); }
+    this.update(); this.view3d?.ask();
+  }
+
   startMoving() {
     if (!this.me.admin || !this.view3d) return;
+    if (this.usage) this.toggleUsage();
     this.edit = null; this.seen = {}; this.moving = { undo: [], error: null };
     if (this.floor === "all") this.show(this.data.house.floors[0].id); else this.update();
     this.view3d.ask(); this.top();
@@ -333,14 +346,18 @@ class Home3DDashboardPanel extends HTMLElement {
   update() {
     const { states } = this._hass, { house } = this.data;
     const looks = Object.fromEntries(this.open().map(r => [r.id, roomLook(this.ids(r.id), states)]));
-    this.view3d?.setLooks(looks); if (this.view3d) this.showLights();
+    this.view3d?.setLooks(looks); if (this.view3d) { this.showLights(); this.view3d.setUse(this.usage && this.energy.data?.rooms ? this.energy.data.rooms : null); if (this.usage && this.usedData !== this.energy.data) { this.usedData = this.energy.data; this.view3d.ask(); } }
     const bar = this.shadowRoot.querySelector(".movebar"); if (bar) this.fill(bar, this.moveHtml3d());
     const side = this.shadowRoot.querySelector(".side"), list = this.shadowRoot.querySelector(".rooms"), kinds = this.shadowRoot.querySelector(".kinds"), staff = this.shadowRoot.querySelector(".staff");
     if (staff) this.fill(staff, this.staff.html());
+    if (!this.energy.pick) this.draw();
     if (side && !this.sliding && !this.edit) this.fill(side, this.eye ? this.eyeHtml(house.cameras.find(c => c.id === this.eye), states) : this.room ? this.roomHtml(this.find(this.room), states) : `<div class="card"><h3>${this.t("No rooms are open for you yet.")}</h3></div>`);
     if (list && !this.sliding) this.fill(list, this.alone ? `<button class="pill choose" data-do="alone" data-key="alone">${this.t("Back")}</button><div class="group alone">${this.roomHtml(this.find(this.alone), states)}</div>` : this.roomsHtml(looks, states));
     if (kinds && !this.sliding) this.fill(kinds, this.kindsHtml(states));
   }
+
+  /* Not while the admin is choosing sensors: that would empty the search box. */
+  draw() { const box = this.shadowRoot.querySelector(".energy"); if (box) this.fill(box, this.energy.html()); }
 
   fill(box, html) {
     if (this.seen[box.className] === html) return;
@@ -536,6 +553,8 @@ class Home3DDashboardPanel extends HTMLElement {
       case "menu": this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })); break;
       case "page": this.page = id; this.alone = null; this.render(); break;
       case "staff": this.staff.click(b.dataset); break;
+      case "energy": this.energy.click(b.dataset); break;
+      case "usage": this.toggleUsage(); break;
       case "stop-preview": this.stopPreview(); break;
       case "alone": this.alone = null; this.seen = {}; this.update(); break;
       case "floor": this.show(id); break;

@@ -1,7 +1,7 @@
 {
   "domain": "home_3d_dashboard",
   "name": "Home 3D Dashboard",
-  "after_dependencies": ["mobile_app"],
+  "after_dependencies": ["energy", "mobile_app", "recorder", "sensor"],
   "codeowners": ["@tlpeter"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],

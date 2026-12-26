@@ -13,6 +13,7 @@ import time
 from playwright.async_api import async_playwright
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tests"))
+import energy_demo  # noqa: E402
 from ha_server import Server  # noqa: E402
 
 SIZES = {"tablet": (1280, 800), "phone": (390, 844)}
@@ -23,9 +24,12 @@ async def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
         server = Server(Path(folder))
+        energy_demo.prepare(server)
         await server.start()
         try:
             await server.add_dashboard()
+            async with server.socket("admin") as ws:
+                await energy_demo.fill(ws)
             async with async_playwright() as pw:
                 browser = await pw.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
                 for size, (width, height) in SIZES.items():
@@ -64,6 +68,15 @@ async def one(browser, server, out, size, width, height) -> None:
     await shot("first")
     await page.locator("[data-do=page][data-id=rooms]").click()
     await shot("rooms")
+    await page.locator("[data-do=page][data-id=energy]").click()
+    await page.locator(".big").wait_for()
+    await shot("energy")
+    await page.locator("[data-do=page][data-id=house]").click()
+    await page.locator("[data-do=usage]").click()
+    await page.locator("[data-do=floor][data-id=ground]").click()
+    await page.wait_for_timeout(1500)
+    await shot("usage")
+    await page.locator("[data-do=usage]").click()
     await page.locator("[data-do=page][data-id=staff]").click()
     await page.locator(".person", has_text="Test User").click()
     await page.locator("[data-id=role][data-value=child]").click()

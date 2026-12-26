@@ -11,11 +11,12 @@ The roadmap is in `README.md`. The code is in `custom_components/home_3d_dashboa
 
 - `house.py`: reads and checks the house file. It does not use Home Assistant.
 - `rooms.py`: finds the devices of every room. `choices.py`: the devices that the admin chose per room, kept in `devices.json`. `lights.py`: the places of the lights, kept in `lights.json`. `websocket.py`: saves those two.
+- `energy.py`: the numbers of the Energy page, and who may see them. The charger sensors that the admin chose are kept in `energy.json`. `prices.py`: reads prices per hour and finds the right power sensor, without Home Assistant.
 - `staff.py`: keeps the access of every person, and all commands about it. It also sends the house to the panel: all of it to an admin, a part to a restricted person.
 - `access.py`: works out what somebody may do. It does not use Home Assistant.
 - `permissions.py` and `gate.py`: enforce it. Only here is internal code of Home Assistant used.
 - `view.py`: sends the photo of the ground, and receives an imported house from an admin. `upload.py` checks and saves the import.
-- `frontend/panel.js` and `panel.css.js`: the panel. `staff.js`: the Staff page. `house3d.js`: the 3D house. `model.js`: calculations without a screen. `words.js`: the Dutch texts.
+- `frontend/panel.js` and `panel.css.js`: the panel. `staff.js`: the Staff page. `energy.js`: the Energy page. `house3d.js`: the 3D house. `model.js`: calculations without a screen. `words.js`: the Dutch texts.
 - `frontend/three.js`: made by `npm run build:three`, never edit it by hand. Add new parts of three.js in `tools/three-entry.js`.
 - `example_house.json`: the made-up house. The house file is explained in `HOUSE_FILE.md`.
 
@@ -78,6 +79,7 @@ These rules matter most: a mistake here gives someone access they should not hav
 - Tests run in GitHub Actions on every push. Do not report success before they are green.
 - `tests/test_core.py` and `tests/test_browser.py` start a real Home Assistant with demo devices, an admin and a normal user. To run them: install `requirements-test.txt` in a Python 3.14 environment, then `python -m pytest tests`. For the calculations: `npm test`.
 - `tests/proof` shows if permissions hold, with a real restricted login. `tests/test_staff.py` runs it too. Run it for every new version of Home Assistant, change `TESTED` in `permissions.py` only after that, and add every new way around the rules to it.
+- `tests/demo_energy` and `tests/energy_demo.py` make a made-up meter, plugs, charger and history for the Energy page.
 - `python tools/screenshots.py` makes screenshots on tablet and phone size.
 - Every permission rule gets two tests: what is allowed works, and what is not allowed is refused.
 - Permissions are also tested against a real Home Assistant Core, not only a fake one.

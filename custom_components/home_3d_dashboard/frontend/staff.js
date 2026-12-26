@@ -81,7 +81,7 @@ export class StaffPage {
 
   pagesHtml(access) {
     const { t } = this;
-    return `<div class="card"><h3>${t("Pages in the menu")}</h3><p class="soft small">${t("This is only the menu. The devices and rooms below decide what is open.")}</p><div class="chips wrap">${Object.entries(this.panel.constructor.PAGES).map(([id, text]) => `<button class="chip" data-do="staff" data-id="page" data-value="${id}" data-key="staffpage ${id}" aria-pressed="${access.pages.includes(id)}">${t(text)}</button>`).join("")}</div></div>`;
+    return `<div class="card"><h3>${t("Pages in the menu")}</h3><p class="soft small">${t("This is only the menu. The devices and rooms below decide what is open.")} ${t("Except Energy: who gets that page sees the use and the costs of the whole house, and the devices in open rooms.")}</p><div class="chips wrap">${Object.entries(this.panel.constructor.PAGES).map(([id, text]) => `<button class="chip" data-do="staff" data-id="page" data-value="${id}" data-key="staffpage ${id}" aria-pressed="${access.pages.includes(id)}">${t(text)}</button>`).join("")}</div></div>`;
   }
 
   /* Three buttons: no access, view, control. Blue when it is not the same for all devices. */

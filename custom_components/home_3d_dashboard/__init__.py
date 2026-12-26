@@ -17,6 +17,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN, PANEL_ELEMENT, PANEL_URL, STATIC_URL
+from .energy import ws_energy, ws_set_charger
 from .staff import KEY as KEY_STAFF, Staff, ws_house, ws_staff, ws_staff_save, ws_staff_undo
 from .view import GroundView, HouseView
 from .websocket import rename_place, ws_set_devices, ws_set_light
@@ -35,7 +36,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 )
             ]
         )
-        for command in (ws_house, ws_set_devices, ws_set_light, ws_staff, ws_staff_save, ws_staff_undo):
+        for command in (ws_house, ws_set_devices, ws_set_light, ws_energy, ws_set_charger, ws_staff, ws_staff_save, ws_staff_undo):
             websocket_api.async_register_command(hass, command)
         hass.http.register_view(GroundView())
         hass.http.register_view(HouseView())

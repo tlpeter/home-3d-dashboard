@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { keepIn, lightPlaces, spread } from "../custom_components/home_3d_dashboard/frontend/model.js";
+import { keepIn, lightPlaces, priceColor, spread, useHue, watt } from "../custom_components/home_3d_dashboard/frontend/model.js";
 import { LEVELS, ROLES, TYPES, count, effective, preset } from "../custom_components/home_3d_dashboard/frontend/staff.js";
 import { translator, words } from "../custom_components/home_3d_dashboard/frontend/words.js";
 import { blockHasFloor, centre, choosable, inside, onBlock, roomLook, sortDevices, toBlock, walls } from "../custom_components/home_3d_dashboard/frontend/model.js";
@@ -80,7 +80,7 @@ test("a ventilation valve is not a blind", () => {
 });
 
 test("every text of the panel has a Dutch translation", () => {
-  const code = ["panel.js", "staff.js"].map(f => readFileSync(new URL(`../custom_components/home_3d_dashboard/frontend/${f}`, import.meta.url), "utf8")).join("\n");
+  const code = ["panel.js", "staff.js", "energy.js"].map(f => readFileSync(new URL(`../custom_components/home_3d_dashboard/frontend/${f}`, import.meta.url), "utf8")).join("\n");
   const used = [...code.matchAll(/\bt\((?:[a-z.]+ \? )?"([^"]+)"(?: : "([^"]+)")?/g)].flatMap(m => [m[1], m[2]]).filter(Boolean);
   assert.ok(used.length > 40);
   const logs = [...code.matchAll(/"(\{name\}: [^"]+)"/g)].map(m => m[1]);
@@ -144,4 +144,14 @@ test("a saved place counts, unless it is no longer in the room", () => {
   assert.equal(found["light.b"].own, false);
   assert.ok(inside(ell, found["light.b"].x, found["light.b"].y));
   assert.deepEqual([found["light.post"].x, found["light.post"].y], [9, 9]); // the lamp post of the house file
+});
+
+test("colours of energy", () => {
+  assert.equal(useHue(0), 120);
+  assert.equal(useHue(5000), 0);
+  assert.ok(useHue(50) > useHue(500));
+  assert.equal(priceColor(1, 1, 3), "hsl(135 70% 50%)");
+  assert.equal(priceColor(3, 1, 3), "hsl(5 70% 50%)");
+  assert.equal(priceColor(2, 2, 2), "hsl(70 70% 50%)");
+  assert.deepEqual([watt(83.4, "en"), watt(1280, "en"), watt(-2000, "en")], ["83 W", "1.28 kW", "-2 kW"]);
 });

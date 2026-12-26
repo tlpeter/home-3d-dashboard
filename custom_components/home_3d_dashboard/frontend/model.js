@@ -206,3 +206,12 @@ export function lightPlaces(house, entities, saved = {}) {
   }
   return result;
 }
+
+/* --- energy --- */
+/* Green is cheap, red is expensive, compared with the other hours. */
+export const priceColor = (price, low, high) => `hsl(${Math.round(135 - 130 * (high > low ? (price - low) / (high - low) : 0.5))} 70% 50%)`;
+
+/* From green (5 watt or less) to red (2000 watt or more). Each step is as many times more, like you notice it. */
+export const useHue = w => Math.round(120 * (1 - Math.min(1, Math.max(0, Math.log(Math.max(w, 5) / 5) / Math.log(400)))));
+
+export const watt = (w, language) => (Math.abs(w) >= 1000 ? `${(w / 1000).toLocaleString(language, { maximumFractionDigits: 2 })} kW` : `${Math.round(w).toLocaleString(language)} W`);

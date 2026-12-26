@@ -9,6 +9,8 @@ A Home Assistant dashboard with a 3D model of your home, and a **Staff page** wh
 - **3D house**: turn it, choose a floor and tap a room.
 - **Lights in the 3D house**: every light is a point in its room that shines when it is on. Tap it to switch it. An admin can drag it to its place with **Move lights**; the place is remembered for everyone. The house from the outside only shows the lights outside.
 - **Rooms**: the same rooms without 3D, for a device that cannot show it.
+- **Energy**: what the house uses now and what that costs, the price per hour, today and this month, the biggest users and your car charger. It uses the energy settings of Home Assistant (**Settings → Dashboards → Energy**). What you do not have, such as solar panels, is not shown. This page only shows; it controls nothing.
+- **Usage** in the 3D house: a button that colours every room by the power it uses now, from green to red. It only knows devices that are measured and are in a room.
 - **Climate, Cameras, Music and Outside**: pages with one kind of device, or everything outside.
 - **Staff page**: give other people access per page, room and device. Nobody is restricted until you do that.
 - **English and Dutch**, in the language of Home Assistant.
@@ -52,6 +54,7 @@ Good to know:
 - The first time you restrict a person, that person is logged out everywhere and must log in again, also in the phone app.
 - The owner and admins cannot be restricted. Home Assistant does not support that.
 - Garage doors, gates, doors, locks, and water and gas valves can only be viewed.
+- **Energy** is different from the other pages: who gets it sees the use and the costs of the whole house, and your charger. Devices are only named when their room is open. No role gets this page by itself.
 - A new device in an open room follows the level of its kind.
 
 ### Try the Staff page
@@ -111,7 +114,7 @@ Your house file, photos and camera positions stay in your own Home Assistant and
 | 1 | Clickable design | Done |
 | 2 | Base: integration, panel and 3D house | Done, in beta |
 | 3 | Staff page | In beta, not yet tried with a real phone |
-| 4 | Other pages | Climate, Cameras, Music and Outside in beta; Energy is open |
+| 4 | Other pages | Climate, Cameras, Music and Outside in beta; Energy on the test version |
 | 5 | Finishing: speed on a tablet, phone layout, documentation | Open |
 
 ## Branches

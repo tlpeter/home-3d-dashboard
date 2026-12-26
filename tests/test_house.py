@@ -26,6 +26,7 @@ sys.modules["h3d"] = types.ModuleType("h3d")
 house = _load("house")
 upload = _load("upload")
 choices = _load("choices")
+prices = _load("prices")
 
 SMALL = {
     "version": 1,
