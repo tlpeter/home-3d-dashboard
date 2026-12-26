@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { keepIn, lightPlaces, spread } from "../custom_components/home_3d_dashboard/frontend/model.js";
 import { LEVELS, ROLES, TYPES, count, effective, preset } from "../custom_components/home_3d_dashboard/frontend/staff.js";
 import { translator, words } from "../custom_components/home_3d_dashboard/frontend/words.js";
 import { blockHasFloor, centre, choosable, inside, onBlock, roomLook, sortDevices, toBlock, walls } from "../custom_components/home_3d_dashboard/frontend/model.js";
@@ -111,4 +112,36 @@ test("the Staff page counts what is really open", () => {
   assert.equal(effective(family, "camera.x", rooms, highest), 1);
   assert.deepEqual(preset("guest", rooms).rooms, { a: 0, b: 0 });
   assert.deepEqual(preset("own", rooms).rooms, {});
+});
+
+const ell = [[0, 0], [6, 0], [6, 2], [2, 2], [2, 6], [0, 6]]; // a room in the shape of an L
+
+test("lights without a place are spread over their room", () => {
+  for (const n of [1, 4, 12]) {
+    const places = spread(ell, n);
+    assert.equal(places.length, n);
+    assert.ok(places.every(([x, y]) => inside(ell, x, y)));
+    assert.equal(new Set(places.map(String)).size, n);
+  }
+});
+
+test("a light that is moved stays in its room", () => {
+  assert.deepEqual(keepIn(ell, 1, 1), [1, 1]);
+  for (const [x, y] of [[3, 3], [9, 1], [-2, -2], [1, 9], [0.01, 3]]) {
+    const at = keepIn(ell, x, y);
+    assert.ok(at && inside(ell, ...at), `${x}, ${y}`);
+  }
+  assert.deepEqual(keepIn(null, 40, 5), [40, 5]); // outside there are no walls
+});
+
+test("a saved place counts, unless it is no longer in the room", () => {
+  const house = { lamps: [{ room: "yard", x: 9, y: 9 }], rooms: [{ id: "l", floor: "g", points: ell }, { id: "yard", floor: "outside", position: [20, 0] }, { id: "closed_2", floor: "g", points: ell, locked: true }] };
+  const entities = { l: ["light.a", "light.b", "switch.c"], yard: ["light.post", "light.other"], closed_2: ["light.z"] };
+  const places = saved => Object.fromEntries(lightPlaces(house, entities, saved).map(p => [p.id, p]));
+  const found = places({ l: { "light.a": [1, 5], "light.b": [5, 5] }, yard: { "light.gone": [0, 0] } });
+  assert.deepEqual(Object.keys(found), ["light.a", "light.b", "light.post", "light.other"]);
+  assert.deepEqual([found["light.a"].x, found["light.a"].y, found["light.a"].own], [1, 5, true]);
+  assert.equal(found["light.b"].own, false);
+  assert.ok(inside(ell, found["light.b"].x, found["light.b"].y));
+  assert.deepEqual([found["light.post"].x, found["light.post"].y], [9, 9]); // the lamp post of the house file
 });

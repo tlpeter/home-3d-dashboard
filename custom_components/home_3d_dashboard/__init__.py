@@ -1,7 +1,8 @@
 """Home 3D Dashboard.
 
-The panel and the data are for admins, and for people that an admin gave access. The files in `frontend/` can be read without logging in, so they
-never contain anything about a real house.
+The panel and the data are for admins, and for people that an admin gave
+access. The files in `frontend/` can be read without logging in, so they never
+contain anything about a real house.
 """
 
 from __future__ import annotations
@@ -11,13 +12,14 @@ from pathlib import Path
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN, PANEL_ELEMENT, PANEL_URL, STATIC_URL
 from .staff import KEY as KEY_STAFF, Staff, ws_house, ws_staff, ws_staff_save, ws_staff_undo
 from .view import GroundView, HouseView
-from .websocket import ws_set_devices
+from .websocket import rename_place, ws_set_devices, ws_set_light
 
 KEY_READY = f"{DOMAIN}_ready"
 
@@ -33,7 +35,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 )
             ]
         )
-        for command in (ws_house, ws_set_devices, ws_staff, ws_staff_save, ws_staff_undo):
+        for command in (ws_house, ws_set_devices, ws_set_light, ws_staff, ws_staff_save, ws_staff_undo):
             websocket_api.async_register_command(hass, command)
         hass.http.register_view(GroundView())
         hass.http.register_view(HouseView())
@@ -41,6 +43,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     staff = hass.data[KEY_STAFF] = Staff(hass)
     await staff.start()
+
+    async def renamed(event: Event) -> None:
+        old, new = event.data.get("old_entity_id"), event.data["entity_id"]
+        if old and old.startswith("light."):
+            await rename_place(hass, old, new)
+
+    entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, renamed))
 
     integration = await async_get_integration(hass, DOMAIN)
     await panel_custom.async_register_panel(

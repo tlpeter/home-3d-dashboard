@@ -7,6 +7,7 @@ A Home Assistant dashboard with a 3D model of your home, and a **Staff page** wh
 ## What works now
 
 - **3D house**: turn it, choose a floor and tap a room.
+- **Lights in the 3D house**: every light is a point in its room that shines when it is on. Tap it to switch it. An admin can drag it to its place with **Move lights**; the place is remembered for everyone. The house from the outside only shows the lights outside.
 - **Rooms**: the same rooms without 3D, for a device that cannot show it.
 - **Climate, Cameras, Music and Outside**: pages with one kind of device, or everything outside.
 - **Staff page**: give other people access per page, room and device. Nobody is restricted until you do that.
@@ -112,10 +113,6 @@ Your house file, photos and camera positions stay in your own Home Assistant and
 | 3 | Staff page | In beta, not yet tried with a real phone |
 | 4 | Other pages | Climate, Cameras, Music and Outside in beta; Energy is open |
 | 5 | Finishing: speed on a tablet, phone layout, documentation | Open |
-
-## Wishlist
-
-- Show the lights as points in the 3D house, and drag them to their place. The dashboard remembers where they are.
 
 ## Branches
 

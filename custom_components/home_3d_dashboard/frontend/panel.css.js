@@ -30,6 +30,12 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .label[hidden] { display: none; }
 .eye { width: 36px; height: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: #8fd0ff; } .eye svg { width: 20px; height: 20px; }
 .eye[aria-pressed=true] { background: #8fd0ff; color: #06121c; }
+.light { position: absolute; left: 0; top: 0; width: 26px; height: 26px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(20,21,24,.86); border: 1.5px solid #7d8088; color: #c9cbd1; will-change: transform; }
+.light::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; } .light svg { width: 16px; height: 16px; } .light[hidden] { display: none; }
+.light.on { background: var(--c); border-color: #fff; color: #1a1206; box-shadow: 0 0 14px 4px var(--c); } .light.off { opacity: .5; border-style: dashed; }
+.light.moving { cursor: grab; touch-action: none; border-color: #8dbaff; } .light.now { cursor: grabbing; outline: 3px solid #3f8cff; outline-offset: 2px; z-index: 2; }
+.tip { display: none; position: absolute; top: 31px; left: 50%; transform: translateX(-50%); max-width: 130px; overflow: hidden; text-overflow: ellipsis; padding: 2px 8px; border-radius: 9px; background: rgba(10,11,13,.86); color: var(--text); font-size: 11px; white-space: nowrap; pointer-events: none; } .named .tip { display: block; }
+.movebar .chips { flex: none; } .movebar:empty { display: none; } button.link { text-decoration: underline; min-height: 32px; padding: 0; }
 .picture { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #0b0c0e; display: grid; place-items: center; padding: 0; }
 .picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .picture img[hidden] { display: none; }
 .turn { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 8px; }
@@ -92,6 +98,7 @@ label.pill { display: inline-flex; align-items: center; cursor: pointer; flex: n
   main { padding: 14px 14px 20px; } h1 { font-size: 26px; }
   .house { display: flex; flex-direction: column; flex: none; } .stage { height: 46vh; min-height: 280px; flex: none; } .side { overflow: visible; }
   .chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; margin: 0 -14px; padding: 2px 14px; } .chip { flex: none; }
+  .movebar .row { flex-wrap: wrap; } .movebar .row > :first-child { flex: 1 1 100%; }
   .staff-grid { grid-template-columns: minmax(0, 1fr); } .chosen .people, .wide-only { display: none; } .back { display: block; flex: none; }
   .detail > .row { justify-content: flex-start; } .lines { flex-wrap: wrap; } .lines .levels { width: 100%; } .levels button { flex: 1; }
 }

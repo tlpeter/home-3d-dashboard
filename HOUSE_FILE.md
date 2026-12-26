@@ -85,6 +85,8 @@ An `id` may only have a-z, 0-9 and _.
 
 Open a room and choose **Choose devices**. Your choice is kept in `devices.json`, next to the house file, and goes above the house file. It stays when you import a new house, as long as the room has the same `id`. A device that you add to the area later still appears by itself.
 
+The places of the lights that you drag in the 3D house are kept in `lights.json`, in the same way. When a room changes shape and a light is no longer in it, the dashboard chooses a new place.
+
 ## Devices without an area
 
 Some devices from `configuration.yaml` have no unique ID, so Home Assistant cannot give them an area. Put those in `entities` of the room.

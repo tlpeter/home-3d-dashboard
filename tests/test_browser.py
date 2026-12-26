@@ -203,6 +203,96 @@ def test_normal_user_does_not_get_the_panel(run):
     run(test, "user")
 
 
+async def middle(locator):
+    box = await locator.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+async def ground_floor(page):
+    await page.get_by_role("button", name="Ground floor").click()
+    await page.locator(".light[data-id='light.bed_light']").wait_for()
+    await page.wait_for_timeout(1000)
+
+
+def test_lights_in_3d_can_be_switched(run, state):
+    async def test(page):
+        await ground_floor(page)
+        light = page.locator(".light[data-id='light.bed_light']")
+        before = []
+        await state("light.bed_light", lambda s: before.append(s["state"]) or True)
+        assert await light.get_attribute("aria-pressed") == ("true" if before[0] == "on" else "false")
+        await light.click()
+        await state("light.bed_light", lambda s: s["state"] != before[0])
+        await page.locator(f".light[data-id='light.bed_light'][aria-pressed={'false' if before[0] == 'on' else 'true'}]").wait_for()
+        # Dragging does nothing when you are not moving lights.
+        old = await middle(light)
+        await page.mouse.move(*old)
+        await page.mouse.down()
+        await page.mouse.move(old[0] + 40, old[1] + 20, steps=4)
+        await page.mouse.up()
+        await page.wait_for_timeout(300)
+        assert await middle(light) == old
+
+    run(test)
+
+
+@pytest.mark.parametrize("touch", [False, True])
+def test_move_a_light(run, server, touch):
+    async def test(page):
+        if touch:
+            await page.set_viewport_size({"width": 390, "height": 844})
+        await page.locator(".side h2").wait_for()
+        await page.locator("canvas").wait_for()
+        await page.wait_for_timeout(1500)
+        await page.get_by_role("button", name="Move lights").click()
+        light = page.locator(".light[data-id='light.bed_light']")
+        await light.wait_for()
+        await page.wait_for_timeout(1000)
+        start = await middle(light)
+        goal = (start[0] + 25, start[1] + 12)
+        if touch:
+            cdp = await page.context.new_cdp_session(page)
+            point = lambda x, y: {"touchPoints": [{"x": x, "y": y}]}
+            await cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", **point(*start)})
+            for i in range(1, 6):
+                await cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", **point(start[0] + 5 * i, start[1] + 2.4 * i)})
+            await cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        else:
+            await page.mouse.move(*start)
+            await page.mouse.down()
+            await page.mouse.move(*goal, steps=5)
+            await page.mouse.up()
+        await page.get_by_text("This place is saved.").wait_for()
+        end = await middle(light)
+        assert abs(end[0] - goal[0]) < 3 and abs(end[1] - goal[1]) < 3
+        # Far away: it stays in its room.
+        await page.mouse.move(*end)
+        await page.mouse.down()
+        await page.mouse.move(end[0] - 30, end[1] - 700, steps=8)
+        await page.mouse.up()
+        await page.wait_for_timeout(500)
+        async with server.socket("admin") as ws:
+            x, y = (await ws.call("home_3d_dashboard/house"))["lights"]["living"]["light.bed_light"]
+        assert 0 < x < 6.5 and -8 < y < -3.2
+        # Undo goes back one step, also after a reload it is remembered.
+        await page.get_by_role("button", name="Undo").click()
+        await page.wait_for_timeout(500)
+        again = await middle(light)
+        assert abs(again[0] - end[0]) < 2 and abs(again[1] - end[1]) < 2
+        await page.keyboard.press("Escape")
+        await light.focus()
+        await page.keyboard.press("ArrowRight")
+        await page.wait_for_timeout(500)
+        assert await middle(light) != again
+        await page.get_by_role("button", name="Automatic place").click()
+        await page.get_by_text("The dashboard chose this place.").wait_for()
+        await page.get_by_role("button", name="Done").click()
+        await page.locator(".movebar > *").first.wait_for(state="detached")
+        await page.locator(".label[data-id=kitchen]").wait_for()
+
+    run(test)
+
+
 ACCESS = {
     "role": "own", "pages": ["house", "rooms"], "rooms": {"living": 2, "bedroom": 1, "garage": 2},
     "types": {"light": 2, "climate": 1, "cover": 2}, "devices": {"light.kitchen_lights": 0, "light.ceiling_lights": 1},
@@ -244,11 +334,19 @@ def test_restricted_person_only_gets_what_is_open(run, state, give):
         assert await page.locator(".side", has_text="Ceiling Lights").count() == 1
         assert await page.get_by_role("switch", name="Ceiling Lights").count() == 0
         assert await page.get_by_text("Kitchen").count() == 0
+        assert await page.get_by_text("Move lights").count() == 0
         # A closed room has no name, and cannot be chosen.
         await page.get_by_role("button", name="Ground floor").click()
         await page.locator(".label[data-id=garage]").wait_for()
         await page.wait_for_timeout(1200)
         assert await page.locator(".labels .label").all_inner_texts() == ["Living room", "Garage"]
+        # Only the lights that are open. The one to view does not switch.
+        assert {await b.get_attribute("data-id") for b in await page.locator(".light").all()} == {"light.bed_light", "light.ceiling_lights"}
+        assert await page.locator(".light[data-id='light.ceiling_lights']").get_attribute("aria-pressed") is None
+        await state("light.ceiling_lights", lambda s: before.append(s["state"]) or True)
+        await page.locator(".light[data-id='light.ceiling_lights']").click()
+        await page.wait_for_timeout(500)
+        await state("light.ceiling_lights", lambda s: s["state"] == before[1])
         await page.locator("nav button", has_text="Rooms").click()
         assert await page.locator(".card.room").count() == 3
         # The admin takes a room away: the open screen follows by itself.

@@ -42,6 +42,7 @@ from .choices import apply_choice, load_choices
 from .const import DOMAIN, HOUSE_FOLDER
 from .gate import get_gate
 from .house import HouseError
+from .lights import load_places
 from .rooms import read_house, room_entities
 
 _LOGGER = logging.getLogger(__name__)
@@ -181,6 +182,10 @@ class Staff:
         entities = {room: apply_choice(found, choices.get(room)) for room, found in standard.items()}
         return source, house, entities, [room for room in standard if room in choices]
 
+    async def lights(self) -> dict[str, dict[str, list[float]]]:
+        """Where the admin put the lights in the 3D house."""
+        return await self.hass.async_add_executor_job(load_places, Path(self.hass.config.path(HOUSE_FOLDER)))
+
     @callback
     def highest(self, entity_id: str) -> int:
         """Doors, gates, locks, and water and gas valves can only be viewed."""
@@ -272,6 +277,11 @@ class Staff:
                 if access["rooms"].get(room)
             },
             "changed": [],
+            "lights": {
+                room: {light: place for light, place in lights.items() if light in levels}
+                for room, lights in (await self.lights()).items()
+                if access["rooms"].get(room)
+            },
             "me": {"admin": False, "name": name, "pages": access["pages"], "levels": levels},
         }
 
@@ -303,7 +313,7 @@ async def ws_house(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) ->
     try:
         if user.is_admin and msg.get("as_user") is None:
             source, house, entities, changed = await staff.rooms()
-            result = {"source": source, "house": house, "entities": entities, "changed": changed, "me": {"admin": True, "name": user.name}}
+            result = {"source": source, "house": house, "entities": entities, "changed": changed, "lights": await staff.lights(), "me": {"admin": True, "name": user.name}}
         elif user.is_admin:
             person = await _person(hass, msg["as_user"])
             if person is None or not permissions.is_restricted(person):

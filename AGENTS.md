@@ -10,7 +10,7 @@ Claude reads this file through `CLAUDE.md`; Codex reads it directly.
 The roadmap is in `README.md`. The code is in `custom_components/home_3d_dashboard`:
 
 - `house.py`: reads and checks the house file. It does not use Home Assistant.
-- `rooms.py`: finds the devices of every room. `choices.py`: the devices that the admin chose per room, kept in `devices.json`. `websocket.py`: saves that choice.
+- `rooms.py`: finds the devices of every room. `choices.py`: the devices that the admin chose per room, kept in `devices.json`. `lights.py`: the places of the lights, kept in `lights.json`. `websocket.py`: saves those two.
 - `staff.py`: keeps the access of every person, and all commands about it. It also sends the house to the panel: all of it to an admin, a part to a restricted person.
 - `access.py`: works out what somebody may do. It does not use Home Assistant.
 - `permissions.py` and `gate.py`: enforce it. Only here is internal code of Home Assistant used.

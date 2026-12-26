@@ -5,11 +5,11 @@ import { CUT, blockHasFloor, centre, inside, onBlock, toBlock, walls } from "./m
 const WARM = new T.Color(1, 0.62, 0.3), PI = Math.PI;
 
 export class House3D {
-  /* on: { pick(roomId), floor(floorId), frame(places, cameras) }. photo: address of the ground photo. */
+  /* on: { pick(roomId), floor(floorId), frame(places, cameras, lights) }. photo: address of the ground photo. */
   constructor(canvas, house, on, photo) {
     this.canvas = canvas; this.house = house; this.on = on; this.photo = photo;
     this.view = { floor: "all", selected: null, camera: null };
-    this.looks = {}; this.rooms = {}; this.windows = []; this.pickable = []; this.floors = {}; this.slices = []; this.glows = []; this.bulbs = []; this.made = {};
+    this.looks = {}; this.rooms = {}; this.windows = []; this.pickable = []; this.floors = {}; this.slices = []; this.glows = []; this.bulbs = []; this.made = {}; this.lights = []; this.shine = new Map();
     this.yaw = 0.62; this.pitch = 0.62; this.zoom = 1; this.seed = 7;
     this.calm = matchMedia("(prefers-reduced-motion: reduce)");
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
@@ -412,6 +412,24 @@ export class House3D {
     this.looks = looks; this.glow(); this.ask();
   }
 
+  /* lights: [{ id, floor, x, y, level (0-1), color }]. Each light shines on the floor below it. */
+  setLights(lights) {
+    if (JSON.stringify(lights) === JSON.stringify(this.lights)) return;
+    this.lights = lights;
+    const key = l => `${l.room} ${l.id}`, wanted = new Set(lights.map(key));
+    for (const [id, o] of this.shine) if (!wanted.has(id)) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); this.shine.delete(id); }
+    for (const l of lights) {
+      let o = this.shine.get(key(l)); const f = this.house.floors.find(q => q.id === l.floor);
+      if (!o) {
+        const size = f ? 2.6 : 4;
+        o = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshBasicMaterial({ map: this.glowing, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+        o.rotation.x = -PI / 2; (f ? this.floors[f.id] : this.outside).add(o); this.shine.set(key(l), o);
+      }
+      o.position.set(l.x, (f?.elevation || 0) + 0.08, l.y); o.visible = l.level > 0; o.material.opacity = 0.25 + l.level * 0.5; o.material.color.set(l.color || "#ffffff");
+    }
+    this.ask();
+  }
+
   glow() {
     for (const [id, own] of Object.entries(this.rooms)) {
       const light = this.looks[id]?.light || 0;
@@ -526,7 +544,7 @@ export class House3D {
     this.camera.position.set(n.x + Math.sin(n.yaw) * flat, n.y + Math.sin(n.pitch) * n.far, n.z + Math.cos(n.yaw) * flat);
     this.camera.lookAt(n.x, n.y, n.z); this.camera.updateMatrixWorld();
     this.renderer.render(this.scene, this.camera);
-    this.on.frame(this.places(), this.eyes());
+    this.on.frame(this.places(), this.eyes(), this.spots());
     /* Draw with fewer pixels when moving is slow on this device. */
     if (this.walk) {
       if (this.last && start - this.last > 45) this.slow = (this.slow || 0) + 1;
@@ -543,6 +561,25 @@ export class House3D {
       v.set(x, (f?.elevation || 0) + 0.4, y).project(this.camera);
       return { id: r.id, x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, front: v.z < 1 };
     });
+  }
+
+  /* Where the lights go, in pixels. A closed house has only the lights outside. */
+  spots() {
+    const { floor } = this.view, w = this.canvas.clientWidth, h = this.canvas.clientHeight, v = new T.Vector3();
+    return this.lights.filter(l => l.floor === (floor === "all" ? "outside" : floor)).map(l => {
+      v.set(l.x, this.high(l), l.y).project(this.camera);
+      return { ...l, x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, front: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 };
+    });
+  }
+
+  high(l) { return (this.house.floors.find(q => q.id === l.floor)?.elevation || 0) + 0.3; }
+
+  /* The place in the house under a point of the screen, at the height of this light. */
+  under(l, clientX, clientY) {
+    const r = this.canvas.getBoundingClientRect(), ray = new T.Raycaster();
+    ray.setFromCamera(new T.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2), this.camera);
+    const { origin: o, direction: d } = ray.ray, t = (this.high(l) - o.y) / d.y;
+    return t > 0 && Number.isFinite(t) ? [o.x + d.x * t, o.z + d.z * t] : null;
   }
 
   /* Where the camera buttons go. */

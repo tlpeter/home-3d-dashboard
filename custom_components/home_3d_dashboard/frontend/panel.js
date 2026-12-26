@@ -3,13 +3,14 @@
 import css from "./panel.css.js";
 import { translator } from "./words.js";
 import { StaffPage } from "./staff.js";
-import { canDim, choosable, isEntrance, isKnown, roomLook, sortDevices } from "./model.js";
+import { canDim, choosable, isEntrance, isKnown, keepIn, lightPlaces, roomLook, sortDevices } from "./model.js";
 
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const icon = {
   house: "M12 3 2 11.5h3V21h5v-6h4v6h5v-9.5h3z", rooms: "M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z", menu: "M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z",
   camera: "M4 6h11v4l5-3v10l-5-3v4H4z", cameras: "M4 6h11v4l5-3v10l-5-3v4H4z", climate: "M10 14.5V5a2 2 0 1 1 4 0v9.5a4.5 4.5 0 1 1-4 0z", music: "M9 4l11-2v13.5a3 3 0 1 1-2-2.8V6.5l-7 1.3v10.7a3 3 0 1 1-2-2.8z", outside: "M12 2l6 8h-3l4 6h-6v6h-2v-6H5l4-6H6z",
   staff: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4 0-8 2-8 5v3h16v-3c0-3-4-5-8-5zm8-2a3.500 3.500 0 1 0-1.600-6.600 6 6 0 0 1 0 6.200A3.500 3.500 0 0 0 17 11zm1 2.100c1.400 1.200 2 2.900 2 4.900v3h4v-3c0-2.700-3-4.500-6-4.900z",
+  light: "M9 21h6v-2H9zm3-19a7 7 0 0 0-4 12.700V17h8v-2.300A7 7 0 0 0 12 2z",
   left: "M12 5V1L6.500 6.500 12 12V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-8z", right: "M12 5V1l5.500 5.500L12 12V8a5 5 0 1 0 5 5h2a7 7 0 1 1-7-8z",
 };
 const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon[name]}"/></svg>`;
@@ -31,6 +32,8 @@ class Home3DDashboardPanel extends HTMLElement {
     this.staff = new StaffPage(this, esc);
     const root = this.shadowRoot;
     root.addEventListener("click", e => this.click(e));
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) root.addEventListener(type, e => this.dragLight(e));
+    root.addEventListener("keydown", e => this.nudgeLight(e));
     root.addEventListener("keydown", e => { if (e.target.matches("label[role=button]") && ["Enter", " "].includes(e.key)) { e.preventDefault(); e.target.querySelector("input").click(); } });
     root.addEventListener("input", e => { if (e.target.type === "search") { this.edit.text = e.target.value; this.fillChoices(); return; } if (e.target.type === "range") { this.sliding = true; this.paint(e.target); } });
     root.addEventListener("change", e => {
@@ -123,7 +126,7 @@ class Home3DDashboardPanel extends HTMLElement {
 
   /* --- pages --- */
   render() {
-    this.edit = null; this.drop(); this.seen = {};
+    this.edit = this.moving = null; this.drop(); this.seen = {};
     const { t } = this, { house, source, me } = this.data, pages = this.pages(), tab = (id, text) => `<button data-do="page" data-id="${id}" ${this.page === id ? 'aria-current="page"' : ""}>${svg(id)}${t(text)}</button>`;
     const floors = [["all", t("All")], ...(house.rooms.some(r => r.floor === OUTSIDE) ? [[OUTSIDE, t("Outside")]] : []), ...house.floors.map(f => [f.id, f.name])];
     this.shadowRoot.innerHTML = `<style>${css}</style><div class="app ${this._narrow ? "narrow" : ""}">
@@ -135,9 +138,9 @@ class Home3DDashboardPanel extends HTMLElement {
         ${this.problem ? `<p class="note bad" role="alert">${esc(this.problem)}</p>` : ""}
         ${source === "example" && me.admin && this.page !== "staff" ? `<div class="note row"><span>${t("This is a made-up example house. Add your own house file to see your home here.")}</span>${this.importButton("pill main")}</div>` : ""}
         ${this.noPhoto && me.admin ? `<p class="note">${t("The photo of the ground was not found: {name}. Put it next to the house file.", { name: esc(house.ground.image) })}</p>` : ""}
-        ${this.page === "house" ? `<div class="house"><div class="stage"><canvas aria-label="${t("3D view of the house. Drag to turn.")}"></canvas><div class="labels"></div><div class="eyes"></div>
+        ${this.page === "house" ? `<div class="movebar"></div><div class="house"><div class="stage"><canvas aria-label="${t("3D view of the house. Drag to turn.")}"></canvas><div class="labels"></div><div class="lights"></div><div class="eyes"></div>
           <div class="turn"><button class="round" data-do="turn" data-id="-45" aria-label="${t("Turn left")}">${svg("left")}</button><button class="round" data-do="turn" data-id="45" aria-label="${t("Turn right")}">${svg("right")}</button></div></div>
-          <section class="side" aria-label="${t("Room")}"></section></div><div class="row soft small"><span>${esc(house.credit)}</span>${source === "own" && me.admin ? this.importButton("link") : ""}</div>` : this.page ? `<div class="group ${{ rooms: "rooms", staff: "staff" }[this.page] || "kinds"}"></div>` : ""}
+          <section class="side" aria-label="${t("Room")}"></section></div><div class="row soft small"><span>${esc(house.credit)}</span>${me.admin ? `<span class="chips"><button class="link" data-do="move">${t("Move lights")}</button>${source === "own" ? this.importButton("link") : ""}</span>` : ""}</div>` : this.page ? `<div class="group ${{ rooms: "rooms", staff: "staff" }[this.page] || "kinds"}"></div>` : ""}
       </main></div>`;
     this.update();
     if (this.page === "house") this.start3d(); else if (this.page === "staff") this.staff.load();
@@ -161,7 +164,7 @@ class Home3DDashboardPanel extends HTMLElement {
     try {
       const { House3D } = await import("./house3d.js");
       if (turn !== this.turnNo || !canvas.isConnected) return;
-      this.view3d = new House3D(canvas, house, { pick: id => this.pick(id), floor: id => this.show(id), frame: (places, eyes) => { this.label(places, eyes); this.putEyes(eyes); } }, this.photo);
+      this.view3d = new House3D(canvas, house, { pick: id => this.pick(id), floor: id => this.show(id), frame: (places, eyes, lights) => { this.label(this.moving ? [] : places, [...eyes, ...lights.map(l => ({ ...l, small: true }))]); this.putEyes(this.moving ? [] : eyes); this.putLights(lights); } }, this.photo);
       this.sizer = new ResizeObserver(() => this.view3d?.resize()); this.sizer.observe(canvas);
       this.view3d.set({ floor: this.floor, selected: this.room, camera: this.eye });
       this.update();
@@ -186,7 +189,7 @@ class Home3DDashboardPanel extends HTMLElement {
     const keep = (v, low, high) => Math.min(high, Math.max(low, v));
     const at = places.map((p, i) => ({ ...p, x: keep(p.x, 0, w), y: keep(p.y, 0, h), w: this.sizes[i][0], h: this.sizes[i][1] }));
     // The names also stay away from the cameras and the turn buttons.
-    const fixed = [...eyes.filter(e => e.front).map(e => ({ ...e, w: 38, h: 38, stay: true })), { x: w - 66, y: h - 38, w: 112, h: 56, stay: true, up: true }], all = [...at, ...fixed];
+    const fixed = [...eyes.filter(e => e.front).map(e => ({ ...e, w: e.small ? 26 : 38, h: e.small ? 26 : 38, stay: true })), { x: w - 66, y: h - 38, w: 112, h: 56, stay: true, up: true }], all = [...at, ...fixed];
     for (let round = 0; round < 24; round++) {
       all.forEach((a, i) => all.slice(i + 1).forEach(b => {
         if (b.stay && a.stay) return;
@@ -211,6 +214,118 @@ class Home3DDashboardPanel extends HTMLElement {
     [...box.children].forEach((b, i) => { const e = eyes[i]; b.hidden = !e.front; b.style.transform = `translate(${e.x - 18 | 0}px, ${e.y - 18 | 0}px)`; b.setAttribute("aria-pressed", e.id === this.eye); });
   }
 
+  /* --- the lights in the 3D house --- */
+  /* The places only change when the house, the devices or the saved places change. */
+  places() {
+    const { house, entities, lights } = this.data, key = JSON.stringify([entities, lights]);
+    if (this.placed?.key !== key || this.placed.house !== house) this.placed = { key, house, list: lightPlaces(house, entities, lights) };
+    return this.placed.list;
+  }
+
+  showLights() {
+    const { states } = this._hass, drag = this.moving?.drag;
+    this.view3d?.setLights(this.places().filter(l => states[l.id]).map(l => {
+      const s = states[l.id], on = isKnown(s) && s.state === "on", color = s.attributes.rgb_color, at = drag?.id === l.id && drag.room === l.room ? drag.at : [l.x, l.y];
+      return { ...l, x: at[0], y: at[1], level: on ? (s.attributes.brightness ?? 255) / 255 : 0, color: on && color ? `rgb(${color.map(Number).join()})` : null };
+    }));
+  }
+
+  putLights(lights) {
+    const box = this.shadowRoot.querySelector(".lights"); if (!box) return;
+    const { states } = this._hass, { moving } = this, key = lights.map(l => `${l.room} ${l.id}`).join();
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.innerHTML = lights.map(l => `<button class="light" data-do="light" data-id="${esc(l.id)}" data-room="${esc(l.room)}">${svg("light")}<span class="tip" aria-hidden="true"></span></button>`).join("");
+    }
+    [...box.children].forEach((b, i) => {
+      const l = lights[i], s = states[l.id]; if (!s) { b.hidden = true; return; }
+      const title = s.attributes.friendly_name || s.entity_id, now = moving?.id === l.id && moving.room === l.room;
+      b.hidden = !l.front; b.style.transform = `translate(${l.x - 13 | 0}px, ${l.y - 13 | 0}px)`; b.style.setProperty("--c", l.color || "#ffc46b");
+      b.classList.toggle("on", l.level > 0); b.classList.toggle("off", !isKnown(s)); b.classList.toggle("moving", Boolean(moving)); b.classList.toggle("now", now);
+      b.classList.toggle("named", Boolean(moving) && l.room === moving.room);
+      if (b.title !== title) { b.title = title; b.setAttribute("aria-label", title); b.lastChild.textContent = title; }
+      if (this.may(s) && isKnown(s) && !moving) b.setAttribute("aria-pressed", l.level > 0); else b.removeAttribute("aria-pressed");
+    });
+  }
+
+  /* A tap switches the light and shows its room. When you may only look, it only shows the room. */
+  tapLight(id, room) {
+    if (this.moving) { this.choose(id, room); return; }
+    const s = this._hass.states[id];
+    this.room = room; this.eye = this.edit = null; this.seen = {};
+    // Outside, choosing a place moves the view. The light must stay under your finger.
+    if (this.floor !== "outside" && this.floor !== "all") this.view3d?.set({ selected: room, camera: null });
+    this.update();
+    if (s && isKnown(s) && this.may(s)) this.call("light", s.state === "on" ? "turn_off" : "turn_on", { entity_id: id });
+  }
+
+  startMoving() {
+    if (!this.me.admin || !this.view3d) return;
+    this.edit = null; this.seen = {}; this.moving = { undo: [], error: null };
+    if (this.floor === "all") this.show(this.data.house.floors[0].id); else this.update();
+    this.view3d.ask(); this.top();
+  }
+  stopMoving() { this.moving = null; this.seen = {}; this.update(); this.view3d?.ask(); }
+
+  choose(id, room) { Object.assign(this.moving, { id, room, error: null }); this.update(); this.view3d?.ask(); }
+
+  moveHtml3d() {
+    const { t, moving } = this; if (!moving) return "";
+    const s = moving.id && this._hass.states[moving.id], own = moving.id && this.data.lights[moving.room]?.[moving.id];
+    return `<div class="note"><div class="row"><span>${moving.error ? `<b role="alert">${esc(moving.error)}</b>` : s ? `<b class="name">${name(s)}</b><br>${t(own ? "This place is saved." : "The dashboard chose this place.")}` : t("Drag a light to its place in its room. It is saved right away.")}</span>
+      <span class="chips wrap">${own ? `<button class="pill" data-do="auto-place" data-key="auto-place">${t("Automatic place")}</button>` : ""}<button class="pill" data-do="undo-place" data-key="undo-place" ${moving.undo.length ? "" : "disabled"}>${t("Undo")}</button><button class="pill main" data-do="stop-move" data-key="stop-move">${t("Done")}</button></span></div></div>`;
+  }
+
+  dragLight(e) {
+    const { moving } = this; if (!moving) return;
+    if (e.type === "pointerdown") {
+      const b = e.target.closest?.(".light"); if (!b || moving.drag || e.button) return;
+      const l = this.places().find(p => p.id === b.dataset.id && p.room === b.dataset.room), at = l && this.view3d.under(l, e.clientX, e.clientY); if (!at) return;
+      e.preventDefault(); b.setPointerCapture(e.pointerId); b.focus({ preventScroll: true });
+      moving.drag = { pointer: e.pointerId, id: l.id, room: l.room, l, at: [l.x, l.y], off: [l.x - at[0], l.y - at[1]], from: [e.clientX, e.clientY], far: false };
+      this.choose(l.id, l.room); return;
+    }
+    const { drag } = moving; if (!drag || drag.pointer !== e.pointerId) return;
+    if (e.type === "pointermove") {
+      if (!drag.far && Math.hypot(e.clientX - drag.from[0], e.clientY - drag.from[1]) < 5) return;
+      drag.far = true; const at = this.view3d.under(drag.l, e.clientX, e.clientY), to = at && this.fit(drag.room, at[0] + drag.off[0], at[1] + drag.off[1]);
+      if (to) { drag.at = to; this.showLights(); }
+      return;
+    }
+    if (e.type === "pointerup" && drag.far) this.place(drag.id, drag.room, drag.at); // it stays there until it is saved
+    else { moving.drag = null; this.showLights(); }
+  }
+
+  /* With the arrow keys: ten centimetres, as seen on the plan. */
+  nudgeLight(e) {
+    const { moving } = this, step = { ArrowLeft: [-0.1, 0], ArrowRight: [0.1, 0], ArrowUp: [0, -0.1], ArrowDown: [0, 0.1] }[e.key], b = moving && step && e.target.closest?.(".light"); if (!b) return;
+    e.preventDefault(); if (moving.drag) return;
+    const { id, room } = b.dataset, l = this.places().find(p => p.id === id && p.room === room), to = l && this.fit(room, l.x + step[0], l.y + step[1]);
+    this.choose(id, room); if (to) { moving.drag = { id, room, at: to }; this.place(id, room, to); }
+  }
+
+  fit(room, x, y) {
+    const r = this.find(room), to = keepIn(r.floor === OUTSIDE ? null : r.points, x, y);
+    return to && to.every(n => Math.abs(n) <= 1000) ? to.map(n => Math.round(n * 100) / 100) : null;
+  }
+
+  async place(id, room, at, undoing = false) {
+    const { moving, data } = this, before = data.lights[room]?.[id] || null;
+    try {
+      const { lights } = await this._hass.callWS({ type: "home_3d_dashboard/set_light", room, entity: id, place: at });
+      data.lights = { ...data.lights, [room]: lights }; if (moving && !undoing) moving.undo.push([id, room, before]);
+      if (moving) moving.error = null;
+    } catch { if (moving) moving.error = this.t("The place could not be saved."); }
+    if (moving?.drag?.id === id) moving.drag = null;
+    if (this.data) this.update();
+  }
+
+  async undoPlace() {
+    const last = this.moving.undo.pop(); if (!last) return;
+    const [id, room, at] = last; this.floorOf(room); this.choose(id, room); await this.place(id, room, at, true);
+  }
+  floorOf(room) { const { floor } = this.find(room); if (this.floor !== floor) { const { moving } = this; this.show(floor); this.moving = moving; } }
+
   find(id) { return this.data.house.rooms.find(r => r.id === id); }
   ids(id) { return this.data.entities[id] || []; }
 
@@ -218,7 +333,8 @@ class Home3DDashboardPanel extends HTMLElement {
   update() {
     const { states } = this._hass, { house } = this.data;
     const looks = Object.fromEntries(this.open().map(r => [r.id, roomLook(this.ids(r.id), states)]));
-    this.view3d?.setLooks(looks);
+    this.view3d?.setLooks(looks); if (this.view3d) this.showLights();
+    const bar = this.shadowRoot.querySelector(".movebar"); if (bar) this.fill(bar, this.moveHtml3d());
     const side = this.shadowRoot.querySelector(".side"), list = this.shadowRoot.querySelector(".rooms"), kinds = this.shadowRoot.querySelector(".kinds"), staff = this.shadowRoot.querySelector(".staff");
     if (staff) this.fill(staff, this.staff.html());
     if (side && !this.sliding && !this.edit) this.fill(side, this.eye ? this.eyeHtml(house.cameras.find(c => c.id === this.eye), states) : this.room ? this.roomHtml(this.find(this.room), states) : `<div class="card"><h3>${this.t("No rooms are open for you yet.")}</h3></div>`);
@@ -402,7 +518,7 @@ class Home3DDashboardPanel extends HTMLElement {
     this.view3d?.set({ floor, selected: this.room, camera: null }); this.update();
   }
 
-  pick(id) { this.room = id; this.eye = null; this.edit = null; this.seen = {}; this.view3d?.set({ selected: id, camera: null }); this.update(); }
+  pick(id) { if (this.moving) Object.assign(this.moving, { room: id, id: null }); this.room = id; this.eye = null; this.edit = null; this.seen = {}; this.view3d?.set({ selected: id, camera: null }); this.update(); }
 
   look(id) { this.eye = id; this.edit = null; this.seen = {}; this.view3d?.set({ camera: id }); this.update(); }
 
@@ -426,6 +542,11 @@ class Home3DDashboardPanel extends HTMLElement {
       case "turn": this.view3d?.turn(Number(id)); break;
       case "room": this.pick(id); break;
       case "eye": this.look(id); break;
+      case "light": this.tapLight(id, b.dataset.room); break;
+      case "move": this.startMoving(); break;
+      case "stop-move": this.stopMoving(); break;
+      case "undo-place": this.undoPlace(); break;
+      case "auto-place": this.place(this.moving.id, this.moving.room, null); break;
       case "edit": this.startEdit(); break;
       case "save": this.saveEdit(this.edit.chosen); break;
       case "standard": this.saveEdit(null); break;

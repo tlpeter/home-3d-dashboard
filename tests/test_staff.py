@@ -316,3 +316,40 @@ def test_broken_house_file_means_no_access(run):
         assert await h.refused("user", HOUSE) == "invalid_house"
 
     run(test)
+
+
+LIGHT = "home_3d_dashboard/set_light"
+
+
+def test_places_of_lights(run):
+    async def test(h):
+        # Only an admin, only a real light of that room, only a real place.
+        assert await h.refused("user", LIGHT, room="living", entity=BED, place=[1, -5]) == "unauthorized"
+        for room, entity in (("kitchen", BED), ("nowhere", BED), ("living", "light.gone"), ("living", "climate.heatpump"), (["living"], BED), ("living", {})):
+            assert await h.refused("admin", LIGHT, room=room, entity=entity, place=[1, -5]) == "not_found"
+        for place in ([1], [1, "2"], [1, True], [1, 1e9], "1,2", {}):
+            assert await h.refused("admin", LIGHT, room="living", entity=BED, place=place) == "invalid_format"
+        assert await h.refused("admin", LIGHT, room="living", entity=BED) == "invalid_format"
+        assert (await h.ask("admin", HOUSE))["lights"] == {}
+        await h.ask("admin", LIGHT, room="living", entity=BED, place=[1, -5])
+        await h.ask("admin", LIGHT, room="living", entity=SECRET, place=[2, -5.5])
+        assert (await h.ask("admin", HOUSE))["lights"] == {"living": {BED: [1, -5], SECRET: [2, -5.5]}}
+        # A restricted person knows only the places of lights that are open, and cannot move them.
+        await h.give(access(rooms={"living": 2}, types={"light": 2}, devices={SECRET: 0}))
+        assert (await h.ask("user", HOUSE))["lights"] == {"living": {BED: [1, -5]}}
+        assert await h.refused("user", LIGHT, room="living", entity=BED, place=[3, -5])
+        await h.give(access(rooms={"living": 0}, types={"light": 2}), login=False)
+        assert (await h.ask("user", HOUSE))["lights"] == {}
+        # Another name, a restart, and back to automatic.
+        await h.ask("admin", "config/entity_registry/update", entity_id=SECRET, new_entity_id="light.other_name")
+        await asyncio.sleep(1)
+        h.server.stop()
+        await h.server.again()
+        assert (await h.ask("admin", HOUSE))["lights"] == {"living": {BED: [1, -5], "light.other_name": [2, -5.5]}}
+        await h.ask("admin", LIGHT, room="living", entity=BED, place=None)
+        assert (await h.ask("admin", HOUSE))["lights"] == {"living": {"light.other_name": [2, -5.5]}}
+        # A broken file is the same as no file.
+        (h.server.folder / "home_3d_dashboard" / "lights.json").write_text('{"rooms": {"living": {"light.a": [1], "x": [1, 2]}, "hall": 3}}')
+        assert (await h.ask("admin", HOUSE))["lights"] == {"living": {}}
+
+    run(test)
