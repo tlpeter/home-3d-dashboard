@@ -71,11 +71,18 @@ def test_panel_is_only_for_admins(ask):
     assert "home-3d-dashboard" not in ask("user", "get_panels")
 
 
-def test_own_house_with_area_name_extra_and_left_out(ask, own_house):
-    own_house.write_text(small(area="Garage", entities=["light.bed_light", "cover.garage_door"], exclude=["light.bed_light"]))
+def test_own_house_with_area_name_and_listed_device(ask, own_house):
+    own_house.write_text(small(area="Garage", entities=["light.bed_light"]))
     result = ask("admin", COMMAND)
     assert result["source"] == "own"
-    assert result["entities"] == {"one": ["cover.garage_door"]}
+    assert result["entities"] == {"one": ["light.bed_light", "cover.garage_door"]}
+
+
+def test_devices_can_be_left_out(ask, own_house):
+    house = json.loads(small(area="living_room", exclude=["light.kitchen_lights"]))
+    house |= {"types": ["light", "climate"], "exclude": ["light.*_light"]}
+    own_house.write_text(json.dumps(house))
+    assert sorted(ask("admin", COMMAND)["entities"]["one"]) == ["climate.heatpump", "light.ceiling_lights"]
 
 
 def test_hidden_devices_are_left_out(ask):
@@ -103,6 +110,27 @@ def test_own_house_cannot_be_downloaded(server, loop, own_house):
     assert loop.run_until_complete(get("/home_3d_dashboard_static/panel.js")) == 200
     for path in ("/home_3d_dashboard_static/house.json", "/home_3d_dashboard_static/%2e%2e/house.py", "/home_3d_dashboard_static/..%2f..%2f..%2fhome_3d_dashboard%2fhouse.json"):
         assert loop.run_until_complete(get(path)) in (400, 403, 404)
+
+
+def test_ground_photo_is_only_for_admins(server, loop, own_house):
+    house = json.loads(small()) | {"ground": {"image": "ground.png", "center": [0, 0], "size": [10, 10]}}
+    own_house.write_text(json.dumps(house))
+    photo = own_house.parent / "ground.png"
+
+    async def get(who):
+        headers = server.header(who) if who else {}
+        async with aiohttp.ClientSession(headers=headers) as http, http.get(f"{server.url}/api/home_3d_dashboard/ground") as answer:
+            return answer.status, await answer.read()
+
+    assert loop.run_until_complete(get("admin"))[0] == 404
+    photo.write_bytes(b"picture")
+    assert loop.run_until_complete(get("admin")) == (200, b"picture")
+    assert loop.run_until_complete(get("user"))[0] == 403
+    assert loop.run_until_complete(get(None))[0] == 401
+    photo.unlink()
+    photo.symlink_to(server.folder / "configuration.yaml")
+    assert loop.run_until_complete(get("admin"))[0] == 404
+    photo.unlink()
 
 
 def test_reload_and_remove(server, loop, ask):

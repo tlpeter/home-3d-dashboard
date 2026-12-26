@@ -12,6 +12,8 @@ MAX_BYTES = 2_000_000
 MAX_ITEMS = 2000
 LIMIT = 1000.0  # metres
 ENTITY = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+PATTERN = re.compile(r"^[a-z0-9_*]+\.[a-z0-9_*]+$")
+IMAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*\.(jpg|jpeg|png|webp)$")
 FLOORINGS = ("wood", "tile", "stone", "carpet")
 OUTSIDE = "outside"
 
@@ -48,7 +50,7 @@ def check_house(data: Any) -> dict[str, Any]:
                 "id": _id(item, where),
                 "name": _text(item, "name", where),
                 "elevation": _number(item, "elevation", where),
-                "height": _number(item, "height", where, 2.6, low=1),
+                "height": _number(item, "height", where, 2.6, low=0.3),
             }
         )
     if not floors:
@@ -68,10 +70,13 @@ def check_house(data: Any) -> dict[str, Any]:
             "floor": floor,
             "area": _text(item, "area", where, None),
             "entities": _entities(item, "entities", where),
-            "exclude": _entities(item, "exclude", where),
+            "exclude": _entities(item, "exclude", where, PATTERN),
         }
         if floor == OUTSIDE:
-            room["position"] = _point(item.get("position"), f"{where}, position")
+            if "points" in item:
+                room["points"] = _polygon(item["points"], f"{where}, points")
+            else:
+                room["position"] = _point(item.get("position"), f"{where}, position")
         else:
             room["points"] = _polygon(item.get("points"), f"{where}, points")
             room["flooring"] = _choice(item, "flooring", where, FLOORINGS, "wood")
@@ -85,12 +90,23 @@ def check_house(data: Any) -> dict[str, Any]:
         "name": _text(data, "name", "The house file", "Home"),
         "floors": floors,
         "rooms": rooms,
+        "types": _types(data),
+        "exclude": _entities(data, "exclude", "The house file", PATTERN),
+        "ground": _ground(data.get("ground")),
         "blocks": [
             {
                 "rect": _rect(item.get("rect"), f"{where}, rect"),
                 "eave": _number(item, "eave", where, low=1),
                 "ridge": _number(item, "ridge", where, low=1),
                 "direction": _choice(item, "direction", where, ("x", "y"), "x"),
+                "shape": _choice(item, "shape", where, ("gable", "lean", "flat"), "gable"),
+                "high_side": _choice(
+                    item, "high_side", where, ("front", "back", "left", "right"), "back"
+                ),
+                "rotation": _number(item, "rotation", where, 0),
+                "extend": _point(item.get("extend", [0, 0]), f"{where}, extend"),
+                "open": _yes_no(item, "open", where, False),
+                "background": _yes_no(item, "background", where, False),
                 "walls": _colour(item, "walls", where, "#8a5341"),
                 "roof": _colour(item, "roof", where, "#34373c"),
             }
@@ -98,16 +114,36 @@ def check_house(data: Any) -> dict[str, Any]:
         ],
         "openings": [
             {
-                "type": _choice(item, "type", where, ("window", "door")),
+                "type": _choice(item, "type", where, ("window", "door", "garage")),
                 "floor": _choice(item, "floor", where, floor_ids),
                 "x": _number(item, "x", where),
                 "y": _number(item, "y", where),
                 "width": _number(item, "width", where, 0.9, low=0.2),
                 "height": _number(item, "height", where, 1.2, low=0.2),
                 "sill": _number(item, "sill", where, 0.9, low=0),
+                "blind": _yes_no(item, "blind", where, True),
             }
             for item, where in _items(data, "openings")
         ],
+        "skylights": [
+            {
+                "x": _number(item, "x", where),
+                "y": _number(item, "y", where),
+                "width": _number(item, "width", where, 0.8, low=0.2),
+                "length": _number(item, "length", where, 1.2, low=0.2),
+            }
+            for item, where in _items(data, "skylights")
+        ],
+        "fences": [
+            {
+                "points": _line(item.get("points"), f"{where}, points"),
+                "height": _number(item, "height", where, 1.1, low=0.1),
+                "style": _choice(item, "style", where, ("rail", "solid", "hedge"), "rail"),
+                "color": _colour(item, "color", where, "#8a7a68"),
+            }
+            for item, where in _items(data, "fences")
+        ],
+        "cameras": _cameras(data),
         "furniture": [
             {
                 "type": _text(item, "type", where),
@@ -133,6 +169,73 @@ def check_house(data: Any) -> dict[str, Any]:
 
 
 _NEEDED = object()
+
+
+def _cameras(data: dict[str, Any]) -> list[dict[str, Any]]:
+    result = []
+    for item, where in _items(data, "cameras"):
+        entity = _text(item, "entity", where, None)
+        if entity is not None and not re.fullmatch(r"camera\.[a-z0-9_]+", entity):
+            raise HouseError(f'{where}: "entity" must be a camera, such as camera.garden.')
+        result.append(
+            {
+                "id": _id(item, where),
+                "name": _text(item, "name", where),
+                "entity": entity,
+                "x": _number(item, "x", where),
+                "y": _number(item, "y", where),
+                "height": _number(item, "height", where, 2.5, low=0),
+                "direction": _number(item, "direction", where, 0),
+                "range": _number(item, "range", where, 10, low=1),
+            }
+        )
+    _unique(result, "cameras")
+    return result
+
+
+def _ground(item: Any) -> dict[str, Any] | None:
+    if item is None:
+        return None
+    where = '"ground"'
+    _object(item, where)
+    image = _text(item, "image", where)
+    if not IMAGE.match(image):
+        raise HouseError(
+            f'{where}: "image" must be the name of a jpg, png or webp file'
+            " next to the house file."
+        )
+    size = _point(item.get("size"), f"{where}, size")
+    if min(size) < 1:
+        raise HouseError(f"{where}, size must be at least 1 metre.")
+    return {
+        "image": image,
+        "center": _point(item.get("center"), f"{where}, center"),
+        "size": size,
+    }
+
+
+def _types(data: dict[str, Any]) -> list[str] | None:
+    value = data.get("types")
+    if value is None:
+        return None
+    if not isinstance(value, list) or not all(
+        isinstance(entry, str) and re.fullmatch(r"[a-z_]+", entry) for entry in value
+    ):
+        raise HouseError('"types" must be a list such as ["light", "climate"].')
+    return value
+
+
+def _yes_no(item: dict[str, Any], key: str, where: str, default: bool) -> bool:
+    value = item.get(key, default)
+    if not isinstance(value, bool):
+        raise HouseError(f'{where}: "{key}" must be true or false.')
+    return value
+
+
+def _line(value: Any, where: str) -> list[list[float]]:
+    if not isinstance(value, list) or not 2 <= len(value) <= 100:
+        raise HouseError(f"{where} needs 2 to 100 points.")
+    return [_point(point, f"{where}, point {i}") for i, point in enumerate(value, 1)]
 
 
 def _object(value: Any, where: str) -> None:
@@ -217,10 +320,12 @@ def _colour(item: dict[str, Any], key: str, where: str, default: str) -> str:
     return value
 
 
-def _entities(item: dict[str, Any], key: str, where: str) -> list[str]:
+def _entities(
+    item: dict[str, Any], key: str, where: str, pattern: re.Pattern[str] = ENTITY
+) -> list[str]:
     value = item.get(key, [])
     if not isinstance(value, list) or not all(
-        isinstance(entry, str) and ENTITY.match(entry) for entry in value
+        isinstance(entry, str) and pattern.match(entry) for entry in value
     ):
         raise HouseError(f'{where}: "{key}" must be a list of entity ids.')
     return value

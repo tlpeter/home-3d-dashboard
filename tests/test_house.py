@@ -69,6 +69,11 @@ def test_direction_of_corners_does_not_matter():
         (changed("rooms", value=SMALL["rooms"] * 2), "used twice"),
         (changed("blocks", value=[{"rect": [0, 0, 1]}]), "[x1, y1, x2, y2]"),
         (changed("trees", value={}), "must be a list"),
+        (changed("ground", value={"image": "../secrets.yaml", "center": [0, 0], "size": [9, 9]}), "name of a jpg"),
+        (changed("ground", value={"image": "a.jpg", "center": [0, 0], "size": [0, 9]}), "at least 1 metre"),
+        (changed("fences", value=[{"points": [[0, 0]]}]), "2 to 100"),
+        (changed("cameras", value=[{"id": "a", "name": "A", "x": 0, "y": 0, "entity": "light.a"}]), "must be a camera"),
+        (changed("types", value="light"), '"types"'),
     ],
 )
 def test_mistakes_are_explained(data, text):

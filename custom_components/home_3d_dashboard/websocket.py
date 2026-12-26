@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
 import logging
 from pathlib import Path
 from typing import Any
@@ -33,9 +34,8 @@ async def ws_get_house(
     if not hass.config_entries.async_loaded_entries(DOMAIN):
         connection.send_error(msg["id"], "not_loaded", "The integration is off.")
         return
-    own = Path(hass.config.path(HOUSE_FOLDER, HOUSE_FILE))
     try:
-        source, house = await hass.async_add_executor_job(_read, own)
+        source, house = await hass.async_add_executor_job(read_house, hass)
     except HouseError as err:
         # Never fall back to the example: that would hide the mistake.
         connection.send_error(msg["id"], "invalid_house", str(err))
@@ -46,7 +46,9 @@ async def ws_get_house(
     )
 
 
-def _read(own: Path) -> tuple[str, dict[str, Any]]:
+def read_house(hass: HomeAssistant) -> tuple[str, dict[str, Any]]:
+    """Read the own house, or the example when there is none."""
+    own = Path(hass.config.path(HOUSE_FOLDER, HOUSE_FILE))
     if own.exists():
         return "own", load_house(own)
     return "example", load_house(EXAMPLE)
@@ -56,9 +58,10 @@ def _read(own: Path) -> tuple[str, dict[str, Any]]:
 def room_entities(hass: HomeAssistant, house: dict[str, Any]) -> dict[str, list[str]]:
     """Find the entities of every room: from its area, plus the listed ones."""
     areas, devices, entities = ar.async_get(hass), dr.async_get(hass), er.async_get(hass)
+    types = house["types"]
     result: dict[str, list[str]] = {}
     for room in house["rooms"]:
-        found: list[str] = list(room["entities"])
+        listed, found = room["entities"], []
         name = room["area"]
         area = name and (areas.async_get_area(name) or areas.async_get_area_by_name(name))
         if area:
@@ -76,12 +79,16 @@ def room_entities(hass: HomeAssistant, house: dict[str, Any]) -> dict[str, list[
                 if not entry.disabled_by
                 and not entry.hidden_by
                 and entry.entity_category is None
+                and (types is None or entry.domain in types)
             ]
         elif name:
             _LOGGER.warning("House file: there is no area called %s", name)
-        result[room["id"]] = [
+        left_out = house["exclude"] + room["exclude"]
+        # What is listed for this room always stays.
+        result[room["id"]] = listed + [
             entity_id
             for entity_id in dict.fromkeys(found)
-            if entity_id not in room["exclude"]
+            if entity_id not in listed
+            and not any(fnmatchcase(entity_id, pattern) for pattern in left_out)
         ]
     return result

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { blockHasFloor, centre, inside, roomLook, sortDevices, walls } from "../custom_components/home_3d_dashboard/frontend/model.js";
+import { blockHasFloor, centre, inside, onBlock, roomLook, sortDevices, toBlock, walls } from "../custom_components/home_3d_dashboard/frontend/model.js";
 
 const house = JSON.parse(readFileSync(new URL("../custom_components/home_3d_dashboard/example_house.json", import.meta.url)));
 const two = {
@@ -63,4 +63,15 @@ test("devices are sorted, unknown types are left out", () => {
   assert.equal(found.light.length, 1);
   assert.equal(found.temperature.state, "20");
   assert.equal(found.humidity, null);
+});
+
+test("a turned block knows what is on it", () => {
+  const block = { rect: [0, 0, 10, 2], rotation: 90 };
+  assert.equal(onBlock(block, 5, 5), true);
+  assert.equal(onBlock(block, 9, 1), false);
+  assert.deepEqual(toBlock(block, 5, 3).map(Math.round), [2, 0]);
+});
+
+test("a ventilation valve is not a blind", () => {
+  assert.equal(roomLook(["cover.v"], state("cover.v", "closed", { device_class: "damper" })).open, 1);
 });

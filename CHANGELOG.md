@@ -9,4 +9,7 @@ First version that can be installed. Only admins can open it.
 - **Rooms** page: all rooms with their lights and temperature, also when 3D does not work.
 - Rooms get their devices from the areas in Home Assistant.
 - Lights, climate, blinds, music, fans, valves and switches can be controlled. Garage doors, gates, doors, locks, and water and gas valves are only shown.
+- Outside: a photo of the ground, fences, hedges, sheds, neighbours and cameras. Tap a camera to see its picture and which way it looks.
+- The photo and the house file are only sent to an admin who is logged in.
+- Choose which kinds of devices are shown, and leave out technical ones.
 - A mistake in the house file is explained on the screen.

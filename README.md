@@ -9,6 +9,7 @@ A Home Assistant dashboard with a 3D model of your home, and a **Staff page** wh
 - **3D house**: turn it, choose a floor and tap a room.
 - **Rooms**: the same rooms without 3D, for a device that cannot show it.
 - **Control**: lights, climate, blinds, music, fans, valves and switches. Garage doors, gates, doors, locks, and water and gas valves are only shown.
+- **Outside**: a photo of the ground, fences, sheds and cameras. A camera picture is renewed every ten seconds; tap it for live view.
 - **Your own house**: from a [house file](HOUSE_FILE.md). Rooms get their devices from the areas in Home Assistant.
 
 It is tested with demo devices in Home Assistant 2026.12.3. It has not been tried on a real wall tablet or with real devices.

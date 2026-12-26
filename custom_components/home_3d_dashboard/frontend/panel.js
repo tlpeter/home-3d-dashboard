@@ -6,7 +6,7 @@ import { canDim, isEntrance, isKnown, roomLook, sortDevices } from "./model.js";
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const icon = {
   house: "M12 3 2 11.5h3V21h5v-6h4v6h5v-9.5h3z", rooms: "M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z", menu: "M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z",
-  left: "M12 5V1L6.500 6.500 12 12V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-8z", right: "M12 5V1l5.500 5.500L12 12V8a5 5 0 1 0 5 5h2a7 7 0 1 1-7-8z",
+  camera: "M4 6h11v4l5-3v10l-5-3v4H4z", left: "M12 5V1L6.500 6.500 12 12V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-8z", right: "M12 5V1l5.500 5.500L12 12V8a5 5 0 1 0 5 5h2a7 7 0 1 1-7-8z",
 };
 const svg = name => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon[name]}"/></svg>`;
 const name = s => esc(s.attributes.friendly_name || s.entity_id);
@@ -27,7 +27,7 @@ class Home3DDashboardPanel extends HTMLElement {
   }
 
   connectedCallback() { if (this._hass && !this.data) this.load(); else if (this.data) this.render(); }
-  disconnectedCallback() { this.drop(); }
+  disconnectedCallback() { this.drop(); this.forgetPhoto(); }
 
   set hass(hass) {
     const first = !this._hass; this._hass = hass;
@@ -46,10 +46,24 @@ class Home3DDashboardPanel extends HTMLElement {
       this.message(err?.code === "invalid_house" ? "Your house file has a mistake" : "This does not work now", text, err?.code !== "unauthorized");
       return;
     }
-    const { rooms } = this.data.house;
+    await this.getPhoto();
+    const { rooms, cameras } = this.data.house;
+    if (!cameras.some(c => c.id === this.eye)) this.eye = null;
     if (!rooms.some(r => r.id === this.room)) this.room = (rooms.find(r => r.floor !== OUTSIDE) || rooms[0]).id;
     this.render();
   }
+
+  /* The photo of the ground needs a login, so it cannot be a normal address. */
+  async getPhoto() {
+    this.forgetPhoto();
+    if (!this.data.house.ground) return;
+    try {
+      const answer = await this._hass.fetchWithAuth("/api/home_3d_dashboard/ground");
+      if (answer.ok) this.photo = URL.createObjectURL(await answer.blob()); else this.noPhoto = true;
+    } catch { this.noPhoto = true; }
+  }
+
+  forgetPhoto() { if (this.photo) URL.revokeObjectURL(this.photo); this.photo = null; this.noPhoto = false; }
 
   message(title, text = "", again = false) {
     this.drop();
@@ -57,7 +71,7 @@ class Home3DDashboardPanel extends HTMLElement {
       ${again ? `<div><button class="pill main" data-do="load">Try again</button></div>` : ""}</div>`;
   }
 
-  drop() { this.sizer?.disconnect(); this.view3d?.dispose(); this.view3d = this.sizer = null; this.turnNo = (this.turnNo || 0) + 1; }
+  drop() { clearInterval(this.fresh); this.sizer?.disconnect(); this.view3d?.dispose(); this.view3d = this.sizer = null; this.turnNo = (this.turnNo || 0) + 1; }
 
   /* --- pages --- */
   render() {
@@ -69,12 +83,19 @@ class Home3DDashboardPanel extends HTMLElement {
       <main><header><div class="row"><button class="round menu" data-do="menu" aria-label="Open the Home Assistant menu">${svg("menu")}</button><h1>${this.page === "house" ? "House" : "Rooms"}</h1></div>
         ${this.page === "house" ? `<div class="chips" role="group" aria-label="Floor">${floors.map(([id, text]) => `<button class="chip" data-do="floor" data-id="${esc(id)}" aria-pressed="${this.floor === id}">${esc(text)}</button>`).join("")}</div>` : ""}</header>
         ${source === "example" ? `<p class="note">This is a made-up example house. Add your own house file to see your home here.</p>` : ""}
-        ${this.page === "house" ? `<div class="house"><div class="stage"><canvas aria-label="3D view of the house. Drag to turn."></canvas><div class="labels"></div>
+        ${this.noPhoto ? `<p class="note">The photo of the ground was not found: ${esc(house.ground.image)}. Put it next to the house file.</p>` : ""}
+        ${this.page === "house" ? `<div class="house"><div class="stage"><canvas aria-label="3D view of the house. Drag to turn."></canvas><div class="labels"></div><div class="eyes"></div>
           <div class="turn"><button class="round" data-do="turn" data-id="-45" aria-label="Turn left">${svg("left")}</button><button class="round" data-do="turn" data-id="45" aria-label="Turn right">${svg("right")}</button></div></div>
           <section class="side" aria-label="Room"></section></div>${house.credit ? `<p class="soft small">${esc(house.credit)}</p>` : ""}` : `<div class="group rooms"></div>`}
       </main></div>`;
     this.update();
-    if (this.page === "house") this.start3d();
+    if (this.page === "house") { this.start3d(); this.fresh = setInterval(() => this.newPictures(), 10000); }
+  }
+
+  /* Camera pictures are renewed every ten seconds, only while you look. */
+  newPictures() {
+    if (document.hidden) return;
+    this.shadowRoot.querySelectorAll("img[data-picture]").forEach(i => { i.hidden = false; i.src = `${i.dataset.picture}&time=${Date.now()}`; });
   }
 
   async start3d() {
@@ -82,9 +103,9 @@ class Home3DDashboardPanel extends HTMLElement {
     try {
       const { House3D } = await import("./house3d.js");
       if (turn !== this.turnNo || !canvas.isConnected) return;
-      this.view3d = new House3D(canvas, house, { pick: id => this.pick(id), floor: id => this.show(id), frame: places => this.label(places) });
+      this.view3d = new House3D(canvas, house, { pick: id => this.pick(id), floor: id => this.show(id), frame: (places, eyes) => { this.label(places, eyes); this.putEyes(eyes); } }, this.photo);
       this.sizer = new ResizeObserver(() => this.view3d?.resize()); this.sizer.observe(canvas);
-      this.view3d.set({ floor: this.floor, selected: this.room });
+      this.view3d.set({ floor: this.floor, selected: this.room, camera: this.eye });
       this.update();
     } catch (err) {
       if (turn !== this.turnNo) return;
@@ -95,7 +116,7 @@ class Home3DDashboardPanel extends HTMLElement {
   }
 
   /* Put the names on the rooms, and move them apart when they overlap. */
-  label(places) {
+  label(places, eyes = []) {
     const box = this.shadowRoot.querySelector(".labels"); if (!box) return;
     const key = places.map(p => p.id).join();
     if (box.dataset.key !== key) {
@@ -104,16 +125,32 @@ class Home3DDashboardPanel extends HTMLElement {
       this.sizes = [...box.children].map(b => [b.offsetWidth + 6, b.offsetHeight + 4]);
     }
     const w = box.parentElement.clientWidth, h = box.parentElement.clientHeight;
-    const at = places.map((p, i) => ({ ...p, w: this.sizes[i][0], h: this.sizes[i][1] }));
-    for (let round = 0; round < 6; round++) for (const a of at) for (const b of at) {
-      if (a.id >= b.id) continue;
-      const dx = (a.w + b.w) / 2 - Math.abs(a.x - b.x), dy = (a.h + b.h) / 2 - Math.abs(a.y - b.y);
-      if (dx > 0 && dy > 0) { const s = (a.y < b.y ? -dy : dy) / 2; a.y += s; b.y -= s; }
+    const keep = (v, low, high) => Math.min(high, Math.max(low, v));
+    const at = places.map((p, i) => ({ ...p, x: keep(p.x, 0, w), y: keep(p.y, 0, h), w: this.sizes[i][0], h: this.sizes[i][1] }));
+    // The names also stay away from the cameras and the turn buttons.
+    const fixed = [...eyes.filter(e => e.front).map(e => ({ ...e, w: 38, h: 38, stay: true })), { x: w - 66, y: h - 38, w: 112, h: 56, stay: true, up: true }], all = [...at, ...fixed];
+    for (let round = 0; round < 24; round++) {
+      all.forEach((a, i) => all.slice(i + 1).forEach(b => {
+        if (b.stay && a.stay) return;
+        const dx = (a.w + b.w) / 2 - Math.abs(a.x - b.x), dy = (a.h + b.h) / 2 - Math.abs(a.y - b.y);
+        if (dx > 0 && dy > 0) { const s = (b.up || a.y < b.y ? -dy : dy) / (b.stay ? 1 : 2); a.y += s; if (!b.stay) b.y -= s; }
+      }));
+      for (const a of at) { a.x = keep(a.x, a.w / 2 + 4, w - a.w / 2 - 4); a.y = keep(a.y, a.h / 2 + 4, h - a.h / 2 - 4); }
     }
     [...box.children].forEach((b, i) => {
       const p = at[i], x = Math.min(w - p.w - 4, Math.max(4, p.x - p.w / 2)), y = Math.min(h - p.h - 4, Math.max(4, p.y - p.h / 2));
       b.style.transform = `translate(${x | 0}px, ${y | 0}px)`; b.hidden = !p.front; b.setAttribute("aria-pressed", p.id === this.room);
     });
+  }
+
+  putEyes(eyes) {
+    const box = this.shadowRoot.querySelector(".eyes"); if (!box) return;
+    const key = eyes.map(e => e.id).join();
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.innerHTML = eyes.map(e => `<button class="label eye" data-do="eye" data-id="${esc(e.id)}" aria-label="Camera ${esc(this.data.house.cameras.find(c => c.id === e.id).name)}">${svg("camera")}</button>`).join("");
+    }
+    [...box.children].forEach((b, i) => { const e = eyes[i]; b.hidden = !e.front; b.style.transform = `translate(${e.x - 18 | 0}px, ${e.y - 18 | 0}px)`; b.setAttribute("aria-pressed", e.id === this.eye); });
   }
 
   find(id) { return this.data.house.rooms.find(r => r.id === id); }
@@ -125,7 +162,7 @@ class Home3DDashboardPanel extends HTMLElement {
     const looks = Object.fromEntries(house.rooms.map(r => [r.id, roomLook(this.ids(r.id), states)]));
     this.view3d?.setLooks(looks);
     const side = this.shadowRoot.querySelector(".side"), list = this.shadowRoot.querySelector(".rooms");
-    if (side && !this.sliding) this.fill(side, this.roomHtml(this.find(this.room), states));
+    if (side && !this.sliding) this.fill(side, this.eye ? this.eyeHtml(house.cameras.find(c => c.id === this.eye), states) : this.roomHtml(this.find(this.room), states));
     if (list) this.fill(list, this.roomsHtml(looks, states));
   }
 
@@ -135,6 +172,7 @@ class Home3DDashboardPanel extends HTMLElement {
     const focus = this.shadowRoot.activeElement?.dataset.key;
     box.innerHTML = html;
     box.querySelectorAll("input[type=range]").forEach(i => this.paint(i));
+    box.querySelectorAll("img[data-picture]").forEach(i => { i.onerror = () => { i.hidden = true; }; });
     if (focus) [...box.querySelectorAll("[data-key]")].find(e => e.dataset.key === focus)?.focus({ preventScroll: true });
   }
 
@@ -188,9 +226,21 @@ class Home3DDashboardPanel extends HTMLElement {
     for (const s of d.valve) cards.push(this.moveHtml(s, "valve"));
     cards.push(this.onOff("Switches", "switch", d.switch));
     for (const s of d.lock) cards.push(`<div class="card"><div class="row"><h3 class="name">${name(s)}</h3><span class="soft">${words(s.state)}</span></div></div>`);
+    for (const s of d.camera) cards.push(this.pictureHtml(s));
     const body = cards.join("");
     return `<div class="title"><h2>${esc(room.name)}</h2><div class="chips">${d.temperature ? `<span class="tag">${this.value(d.temperature)}</span>` : ""}${d.humidity ? `<span class="tag">${this.value(d.humidity)}</span>` : ""}<span class="tag">${esc(f ? f.name : "Outside")}</span></div></div>
       ${body || `<div class="card"><h3>No devices here yet</h3><p class="soft">${room.area ? `Add devices to the area “${esc(room.area)}” in Home Assistant, or choose another area for this room in the house file.` : "Give this room an area in the house file."}</p></div>`}`;
+  }
+
+  pictureHtml(s, title) {
+    const link = isKnown(s) && s.attributes.entity_picture;
+    return `<div class="card"><h3 class="name">${title ? esc(title) : name(s)}</h3>${link ? `<button class="picture" data-do="more" data-id="${esc(s.entity_id)}" data-key="more ${esc(s.entity_id)}" aria-label="Open live view"><span class="soft">No picture</span><img data-picture="${esc(link)}" src="${esc(link)}" alt=""></button>
+      <span class="soft small">Renewed every 10 seconds. Tap for live view.</span>` : `<span class="soft">Not available</span>`}</div>`;
+  }
+
+  eyeHtml(c, states) {
+    const s = c.entity && states[c.entity];
+    return `<div class="title"><h2>${esc(c.name)}</h2><span class="tag">Camera</span></div>${s ? this.pictureHtml(s, "Picture") : `<div class="card"><h3>No picture</h3><p class="soft">${c.entity ? `Home Assistant has no ${esc(c.entity)}.` : "This camera is not linked to Home Assistant. Add its entity in the house file."}</p></div>`}`;
   }
 
   climateHtml(s) {
@@ -225,14 +275,16 @@ class Home3DDashboardPanel extends HTMLElement {
 
   /* --- what you do --- */
   show(floor) {
-    this.floor = floor;
+    this.floor = floor; this.eye = null;
     const rooms = this.data.house.rooms.filter(r => r.floor === floor);
     if (rooms.length && !rooms.some(r => r.id === this.room)) this.room = rooms[0].id;
     this.shadowRoot.querySelectorAll("[data-do=floor]").forEach(b => b.setAttribute("aria-pressed", b.dataset.id === floor));
-    this.view3d?.set({ floor, selected: this.room }); this.update();
+    this.view3d?.set({ floor, selected: this.room, camera: null }); this.update();
   }
 
-  pick(id) { this.room = id; this.view3d?.set({ selected: id }); this.update(); }
+  pick(id) { this.room = id; this.eye = null; this.view3d?.set({ selected: id, camera: null }); this.update(); }
+
+  look(id) { this.eye = id; this.view3d?.set({ camera: id }); this.update(); }
 
   call(domain, service, data) {
     // Home Assistant shows the message itself when something is refused.
@@ -249,7 +301,9 @@ class Home3DDashboardPanel extends HTMLElement {
       case "floor": this.show(id); break;
       case "turn": this.view3d?.turn(Number(id)); break;
       case "room": this.pick(id); break;
-      case "open": this.room = id; this.floor = this.find(id).floor; this.page = "house"; this.render(); break;
+      case "eye": this.look(id); break;
+      case "more": this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: id } })); break;
+      case "open": this.eye = null; this.room = id; this.floor = this.find(id).floor; this.page = "house"; this.render(); break;
       case "toggle": { // A partly lit room is switched off first.
         const list = ids.split(","), on = b.getAttribute("aria-checked") === "false";
         this.call(list[0].split(".")[0], on ? "turn_on" : "turn_off", { entity_id: list }); break;

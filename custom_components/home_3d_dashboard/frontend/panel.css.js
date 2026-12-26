@@ -27,6 +27,11 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .label { position: absolute; left: 0; top: 0; min-height: 32px; padding: 0 12px; border-radius: 16px; background: rgba(20,21,24,.82); font-size: 13px; font-weight: 500; white-space: nowrap; will-change: transform; }
 .label::after { content: ""; position: absolute; inset: -6px; }
 .label[aria-pressed=true] { background: var(--hot); color: #160700; }
+.label[hidden] { display: none; }
+.eye { width: 36px; height: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center; color: #8fd0ff; } .eye svg { width: 20px; height: 20px; }
+.eye[aria-pressed=true] { background: #8fd0ff; color: #06121c; }
+.picture { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #0b0c0e; display: grid; place-items: center; padding: 0; }
+.picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .picture img[hidden] { display: none; }
 .turn { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 8px; }
 .round { width: 48px; height: 48px; border-radius: 50%; background: var(--card2); display: grid; place-items: center; flex: none; }
 .side { overflow: auto; display: flex; flex-direction: column; gap: 12px; }

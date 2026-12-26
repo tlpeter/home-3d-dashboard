@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import time
 
 import pytest
@@ -97,6 +98,18 @@ def test_choose_a_room_by_name_and_in_3d(run):
     run(test)
 
 
+def test_names_never_hide_behind_the_turn_buttons(run):
+    async def test(page):
+        await page.get_by_role("button", name="Outside").click()
+        for _ in range(8):
+            await page.get_by_role("button", name="Turn left").click()
+            await page.wait_for_timeout(900)
+            for name in ("Garden", "Front garden"):
+                await page.locator(".label", has_text=re.compile(f"^{name}$")).click(trial=True, timeout=3000)
+
+    run(test)
+
+
 def test_garage_door_has_no_buttons(run):
     async def test(page):
         await page.get_by_role("button", name="Ground floor").click()
@@ -136,11 +149,34 @@ def test_works_without_3d(run):
 
 def test_normal_user_does_not_get_the_panel(run):
     async def test(page):
-        await page.get_by_text("Test User").wait_for()
+        await page.get_by_text("Test User", exact=True).wait_for()
         await page.wait_for_timeout(1500)
         assert await page.locator("home-3d-dashboard-panel").count() == 0
 
     run(test, "user")
+
+
+def test_camera_picture_and_missing_photo(run, own_house):
+    own_house.write_text(json.dumps({
+        "version": 1,
+        "ground": {"image": "ground.png", "center": [0, 0], "size": [40, 40]},
+        "floors": [{"id": "ground", "name": "Ground floor", "elevation": 0}],
+        "rooms": [{"id": "one", "name": "One", "floor": "ground", "points": [[0, 0], [4, 0], [4, 4], [0, 4]]}],
+        "cameras": [{"id": "yard", "name": "Yard", "entity": "camera.demo_camera", "x": 4, "y": 0, "direction": 45}, {"id": "gone", "name": "Gone", "entity": "camera.gone", "x": 0, "y": 4}],
+    }))
+
+    async def test(page):
+        await page.get_by_text("The photo of the ground was not found").wait_for()
+        await page.get_by_role("button", name="Camera Yard").click()
+        await page.wait_for_function("""() => {
+          const find = root => { for (const e of root.querySelectorAll('*')) { if (e.localName === 'home-3d-dashboard-panel') return e; const f = e.shadowRoot && find(e.shadowRoot); if (f) return f; } };
+          return find(document).shadowRoot.querySelector('.picture img')?.naturalWidth > 0;
+        }""")
+        await page.wait_for_timeout(1000)
+        await page.get_by_role("button", name="Camera Gone").click()
+        await page.get_by_text("Home Assistant has no camera.gone").wait_for()
+
+    run(test)
 
 
 def test_text_from_the_house_file_is_never_code(run, own_house):

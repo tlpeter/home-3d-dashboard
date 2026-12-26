@@ -65,12 +65,23 @@ export function walls(house, floor) {
 
 /* Rooms are on this floor inside the block, so the block must be opened. */
 export function blockHasFloor(house, block, floor) {
-  const [x1, y1, x2, y2] = block.rect;
+  if (block.background) return false;
   return house.rooms.some(r => {
     if (r.floor !== floor) return false;
-    const [x, y] = centre(r.points);
-    return x > x1 && x < x2 && y > y1 && y < y2;
+    return onBlock(block, ...centre(r.points));
   });
+}
+
+/* A point on the plan, seen from the middle of a block and turned with it. */
+export function toBlock(block, x, y) {
+  const [x1, y1, x2, y2] = block.rect, a = ((block.rotation || 0) * Math.PI) / 180;
+  const dx = x - (x1 + x2) / 2, dy = y - (y1 + y2) / 2;
+  return [dx * Math.cos(a) + dy * Math.sin(a), dy * Math.cos(a) - dx * Math.sin(a)];
+}
+
+export function onBlock(block, x, y, margin = 0) {
+  const [x1, y1, x2, y2] = block.rect, [u, v] = toBlock(block, x, y);
+  return Math.abs(u) < (x2 - x1) / 2 + margin && Math.abs(v) < (y2 - y1) / 2 + margin;
 }
 
 const OFF = ["unavailable", "unknown"];
@@ -79,7 +90,7 @@ const known = s => s && !OFF.includes(s.state);
 
 /* Sort the entities of a room by what you can do with them. */
 export function sortDevices(ids, states) {
-  const out = { light: [], climate: [], cover: [], media_player: [], fan: [], switch: [], valve: [], lock: [], temperature: null, humidity: null };
+  const out = { light: [], climate: [], cover: [], media_player: [], fan: [], switch: [], valve: [], lock: [], camera: [], temperature: null, humidity: null };
   for (const id of ids || []) {
     const s = states[id], d = domain(id);
     if (!s) continue;
@@ -96,6 +107,9 @@ export const canDim = s => (s.attributes.supported_color_modes || []).some(m => 
 export const isEntrance = s => ["garage", "gate", "door"].includes(s.attributes.device_class);
 export const isKnown = known;
 
+/* Only these are in front of a window. A ventilation valve can also be a "cover". */
+const isBlind = s => ["blind", "shade", "shutter", "curtain", undefined, null].includes(s.attributes.device_class);
+
 /* How bright a room is (0-1) and how far the blinds are open (0-1), for the 3D house. */
 export function roomLook(ids, states) {
   const lights = [], covers = [];
@@ -103,7 +117,7 @@ export function roomLook(ids, states) {
     const s = states[id];
     if (!known(s)) continue;
     if (domain(id) === "light") lights.push(s.state !== "on" ? 0 : (s.attributes.brightness ?? 255) / 255);
-    if (domain(id) === "cover" && !isEntrance(s)) covers.push((s.attributes.current_position ?? (s.state === "closed" ? 0 : 100)) / 100);
+    if (domain(id) === "cover" && isBlind(s)) covers.push((s.attributes.current_position ?? (s.state === "closed" ? 0 : 100)) / 100);
   }
   return {
     light: Math.max(0, ...lights),
