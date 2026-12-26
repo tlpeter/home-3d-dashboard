@@ -62,6 +62,8 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .group { display: flex; flex-direction: column; gap: 12px; }
 .message { max-width: 520px; margin: 12vh auto 0; }
 .note { background: #2a2417; color: #ffdca0; border-radius: 16px; padding: 10px 16px; font-size: 14px; }
+.note.bad { background: #3a1714; color: #ffc9bd; }
+label.pill { display: inline-flex; align-items: center; cursor: pointer; flex: none; } label.link { cursor: pointer; text-decoration: underline; min-height: 32px; display: inline-flex; align-items: center; flex: none; }
 .menu { display: none; }
 .narrow .menu { display: grid; }
 .narrow header > .row { justify-content: flex-start; }

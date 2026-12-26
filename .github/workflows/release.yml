@@ -1,0 +1,50 @@
+# Makes the GitHub release after the tests on main are green.
+# It only does something when manifest.json has a version without a release.
+name: Release
+
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Publish the tested commit only
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(jq -r .version custom_components/home_3d_dashboard/manifest.json)
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] || { echo "No release for version $VERSION"; exit 0; }
+          TAG="v$VERSION"
+          MAIN_SHA=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')
+          test "$MAIN_SHA" = "$RELEASE_SHA" || { echo "There is a newer main"; exit 0; }
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "Release $TAG already exists"; exit 0; fi
+          test -f "release-notes/$TAG.md" || { echo "release-notes/$TAG.md is missing"; exit 1; }
+          FLAGS=(--latest)
+          if [[ "$VERSION" == *-beta.* ]]; then FLAGS=(--prerelease --latest=false); fi
+          gh release create "$TAG" --target "$RELEASE_SHA" --title "$TAG" --notes-file "release-notes/$TAG.md" "${FLAGS[@]}"

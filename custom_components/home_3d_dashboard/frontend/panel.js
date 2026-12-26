@@ -26,8 +26,11 @@ class Home3DDashboardPanel extends HTMLElement {
     this.page = "house"; this.floor = "all"; this.room = null; this.seen = {};
     const root = this.shadowRoot;
     root.addEventListener("click", e => this.click(e));
+    root.addEventListener("keydown", e => { if (e.target.matches("label[role=button]") && ["Enter", " "].includes(e.key)) { e.preventDefault(); e.target.querySelector("input").click(); } });
     root.addEventListener("input", e => { if (e.target.type === "range") { this.sliding = true; this.paint(e.target); } });
-    root.addEventListener("change", e => { if (e.target.type === "range") this.slide(e.target); });
+    root.addEventListener("change", e => {
+      if (e.target.type === "file") { this.importHouse(e.target.files[0]); e.target.value = ""; return; }
+      if (e.target.type === "range") this.slide(e.target); });
   }
 
   connectedCallback() { if (this._hass && !this.data) this.load(); else if (this.data) this.render(); }
@@ -48,7 +51,7 @@ class Home3DDashboardPanel extends HTMLElement {
     } catch (err) {
       this.data = null;
       const text = err?.code === "unauthorized" ? this.t("Only an admin can open this dashboard.") : err?.code === "invalid_house" ? err.message : this.t("The house could not be loaded.");
-      this.message(err?.code === "invalid_house" ? this.t("Your house file has a mistake") : this.t("This does not work now"), text, err?.code !== "unauthorized");
+      this.message(err?.code === "invalid_house" ? this.t("Your house file has a mistake") : this.t("This does not work now"), text, err?.code !== "unauthorized", err?.code === "invalid_house");
       return;
     }
     await this.getPhoto();
@@ -70,10 +73,24 @@ class Home3DDashboardPanel extends HTMLElement {
 
   forgetPhoto() { if (this.photo) URL.revokeObjectURL(this.photo); this.photo = null; this.noPhoto = false; }
 
-  message(title, text = "", again = false) {
+  message(title, text = "", again = false, own = false) {
     this.drop();
     this.shadowRoot.innerHTML = `<style>${css}</style><div class="card message" role="status"><h2>${esc(title)}</h2>${text ? `<p class="soft">${esc(text)}</p>` : ""}
-      ${again ? `<div><button class="pill main" data-do="load">${this.t("Try again")}</button></div>` : ""}</div>`;
+      ${again ? `<div><button class="pill main" data-do="load">${this.t("Try again")}</button> ${own ? this.importButton("pill") : ""}</div>` : ""}</div>`;
+  }
+
+  /* One button for a zip or a house file. */
+  importButton(look) { return `<label class="${look}" tabindex="0" role="button">${this.t(this.busy ? "Importing…" : "Import a house")}<input type="file" accept=".zip,.json,application/zip,application/json" hidden ${this.busy ? "disabled" : ""}></label>`; }
+
+  async importHouse(file) {
+    if (!file || this.busy) return;
+    this.busy = true; this.problem = null; if (this.data) this.render();
+    try {
+      const answer = await this._hass.fetchWithAuth("/api/home_3d_dashboard/house", { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } });
+      if (!answer.ok) this.problem = (await answer.json().catch(() => ({}))).message || this.t("The house could not be imported.");
+    } catch { this.problem = this.t("The house could not be imported."); }
+    this.busy = false;
+    if (!this.problem) { this.floor = "all"; await this.load(); } else if (this.data) this.render(); else this.message(this.t("Your house file has a mistake"), this.problem, true, true);
   }
 
   drop() { clearInterval(this.fresh); this.sizer?.disconnect(); this.view3d?.dispose(); this.view3d = this.sizer = null; this.turnNo = (this.turnNo || 0) + 1; }
@@ -87,11 +104,12 @@ class Home3DDashboardPanel extends HTMLElement {
       <nav aria-label="${t("Pages")}">${Object.entries(PAGES).map(([id, text]) => tab(id, text)).join("")}</nav>
       <main><header><div class="row"><button class="round menu" data-do="menu" aria-label="${t("Open the Home Assistant menu")}">${svg("menu")}</button><div><p class="soft date">${esc(this.today())}</p><h1>${t(PAGES[this.page])}</h1></div></div>
         ${this.page === "house" ? `<div class="chips" role="group" aria-label="${t("Floor")}">${floors.map(([id, text]) => `<button class="chip" data-do="floor" data-id="${esc(id)}" aria-pressed="${this.floor === id}">${esc(text)}</button>`).join("")}</div>` : ""}</header>
-        ${source === "example" ? `<p class="note">${t("This is a made-up example house. Add your own house file to see your home here.")}</p>` : ""}
+        ${this.problem ? `<p class="note bad" role="alert">${esc(this.problem)}</p>` : ""}
+        ${source === "example" ? `<div class="note row"><span>${t("This is a made-up example house. Add your own house file to see your home here.")}</span>${this.importButton("pill main")}</div>` : ""}
         ${this.noPhoto ? `<p class="note">${t("The photo of the ground was not found: {name}. Put it next to the house file.", { name: esc(house.ground.image) })}</p>` : ""}
         ${this.page === "house" ? `<div class="house"><div class="stage"><canvas aria-label="${t("3D view of the house. Drag to turn.")}"></canvas><div class="labels"></div><div class="eyes"></div>
           <div class="turn"><button class="round" data-do="turn" data-id="-45" aria-label="${t("Turn left")}">${svg("left")}</button><button class="round" data-do="turn" data-id="45" aria-label="${t("Turn right")}">${svg("right")}</button></div></div>
-          <section class="side" aria-label="${t("Room")}"></section></div>${house.credit ? `<p class="soft small">${esc(house.credit)}</p>` : ""}` : `<div class="${this.page === "rooms" ? "group rooms" : "group kinds"}"></div>`}
+          <section class="side" aria-label="${t("Room")}"></section></div><div class="row soft small"><span>${esc(house.credit)}</span>${source === "own" ? this.importButton("link") : ""}</div>` : `<div class="${this.page === "rooms" ? "group rooms" : "group kinds"}"></div>`}
       </main></div>`;
     this.update();
     if (this.page === "house") this.start3d();

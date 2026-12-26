@@ -8,6 +8,7 @@ const nl = {
   "Loading your home…": "Je huis wordt geladen…", "Try again": "Opnieuw proberen", "Your house file has a mistake": "Er zit een fout in je huisbestand", "This does not work now": "Dit lukt nu niet",
   "Only an admin can open this dashboard.": "Alleen een beheerder kan dit dashboard openen.", "The house could not be loaded.": "Het huis kon niet worden geladen.",
   "This is a made-up example house. Add your own house file to see your home here.": "Dit is een verzonnen voorbeeldhuis. Voeg je eigen huisbestand toe om je eigen huis te zien.",
+  "Import a house": "Huis importeren", "Importing…": "Bezig met importeren…", "The house could not be imported.": "Het huis kon niet worden geïmporteerd.",
   "The photo of the ground was not found: {name}. Put it next to the house file.": "De luchtfoto is niet gevonden: {name}. Zet hem naast het huisbestand.",
   "The 3D view does not work on this device": "Het 3D-beeld werkt niet op dit apparaat", "You can use every room from the Rooms page.": "Op de pagina Kamers kun je alle kamers bedienen.", "Open Rooms": "Open Kamers",
   "No picture": "Geen beeld", "Open live view": "Live meekijken", "Renewed every 10 seconds. Tap for live view.": "Ververst elke 10 seconden. Tik om live mee te kijken.",

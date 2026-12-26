@@ -18,15 +18,19 @@ It is tested with demo devices in Home Assistant 2026.12.3. It has not been trie
 
 ## Installation
 
-HACS cannot install from a private repository, so for now this goes by hand.
+Since Home Assistant 2026.11, HACS is built in as the **Marketplace**.
 
 1. Make a backup of Home Assistant.
-2. Copy the folder `custom_components/home_3d_dashboard` from the `dev` branch to `custom_components` in the configuration folder of Home Assistant.
-3. Restart Home Assistant.
-4. Go to **Settings → Devices & services → Add integration** and choose **Home 3D Dashboard**.
-5. Open **3D Dashboard** in the sidebar. You see the example house until you add your own [house file](HOUSE_FILE.md).
+2. Go to **Settings → Marketplace** and choose **Add from link**. Fill in `tlpeter/home-3d-dashboard` and choose the type **Integration** if it asks for one.
+3. Open **Home 3D Dashboard** in the list and choose **Install**.
+4. Restart Home Assistant.
+5. Go to **Settings → Devices & services → Add integration** and choose **Home 3D Dashboard**.
+6. Open **3D Dashboard** in the sidebar. You see the example house.
+7. Choose **Import a house** and pick a zip with your [house file](HOUSE_FILE.md) and photo. No file access is needed.
 
-To undo: delete the integration on the same page, remove the folder `custom_components/home_3d_dashboard` and restart. The dashboard changes no settings, automations or users.
+Without the Marketplace: copy the folder `custom_components/home_3d_dashboard` to `custom_components` in the configuration folder of Home Assistant, and go on with step 4.
+
+To undo: delete the integration on the same page, remove it in the Marketplace and restart. Your own house stays in the folder `home_3d_dashboard` until you delete it. The dashboard changes no settings, automations or users.
 
 ## What it will do
 

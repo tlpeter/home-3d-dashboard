@@ -4,6 +4,15 @@ The house file describes your home: floors, rooms and what it looks like. Withou
 
 > Keep your house file private. It shows how your home is laid out. Never put it, or the photo, in this repository.
 
+## Importing
+
+Open the dashboard as an admin, choose **Import a house** and pick:
+
+- a zip with `house.json` and the photo of the ground next to it, or
+- only the file `house.json`.
+
+The file is checked first. When something is wrong, nothing changes and the page says what to fix. The house that was there is kept in the folder `previous`.
+
 ## Where it goes
 
 In the configuration folder of Home Assistant (where `configuration.yaml` is):
@@ -12,7 +21,7 @@ In the configuration folder of Home Assistant (where `configuration.yaml` is):
 home_3d_dashboard/house.json
 ```
 
-Change the file and reload the page to see the result. A restart is not needed. If there is a mistake, the page says what is wrong and where.
+You can also put it there yourself. Change the file and reload the page to see the result. A restart is not needed. If there is a mistake, the page says what is wrong and where.
 
 A good start is a copy of the example: [example_house.json](custom_components/home_3d_dashboard/example_house.json).
 

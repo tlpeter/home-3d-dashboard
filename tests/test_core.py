@@ -133,6 +133,29 @@ def test_ground_photo_is_only_for_admins(server, loop, own_house):
     photo.unlink()
 
 
+def test_import_is_only_for_admins(server, loop, ask, own_house):
+    house = json.loads(small()) | {"name": "Imported"}
+
+    async def send(who, data):
+        headers = server.header(who) if who else {}
+        async with aiohttp.ClientSession(headers=headers) as http, http.post(f"{server.url}/api/home_3d_dashboard/house", data=data) as answer:
+            return answer.status, await answer.text()
+
+    def post(who, data):
+        return loop.run_until_complete(send(who, data))
+
+    assert post("user", json.dumps(house))[0] == 403
+    assert post(None, json.dumps(house))[0] == 401
+    assert not own_house.exists()
+    status, text = post("admin", b"PK nonsense")
+    assert status == 400
+    assert "zip cannot be read" in text
+    assert post("admin", b"x" * 13_000_000)[0] == 413
+    assert not own_house.exists()
+    assert post("admin", json.dumps(house))[0] == 200
+    assert ask("admin", COMMAND)["house"]["name"] == "Imported"
+
+
 def test_reload_and_remove(server, loop, ask):
     async def entry(method, path=""):
         url = f"{server.url}/api/config/config_entries/entry/{server.entry}{path}"

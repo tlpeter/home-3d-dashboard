@@ -27,12 +27,23 @@ def load_house(path: Path) -> dict[str, Any]:
     try:
         if path.stat().st_size > MAX_BYTES:
             raise HouseError("The house file is too big (2 MB at most).")
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = path.read_bytes()
+    except OSError as err:
+        raise HouseError("The house file cannot be read.") from err
+    return parse_house(data)
+
+
+def parse_house(text: bytes) -> dict[str, Any]:
+    """Check the text of a house file."""
+    if len(text) > MAX_BYTES:
+        raise HouseError("The house file is too big (2 MB at most).")
+    try:
+        data = json.loads(text.decode("utf-8-sig"))
     except json.JSONDecodeError as err:
         raise HouseError(
             f"The house file is not valid JSON: {err.msg} (line {err.lineno})."
         ) from err
-    except (OSError, UnicodeDecodeError, RecursionError) as err:
+    except (UnicodeDecodeError, RecursionError) as err:
         raise HouseError("The house file cannot be read.") from err
     return check_house(data)
 

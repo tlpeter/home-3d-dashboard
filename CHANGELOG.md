@@ -15,4 +15,5 @@ First version that can be installed. Only admins can open it.
 - Tap a camera to see its picture and which way it looks.
 - The photo and the house file are only sent to an admin who is logged in.
 - Choose which kinds of devices are shown, and leave out technical ones.
+- Import a house: a zip or a house file, from the dashboard itself. The house that was there is kept.
 - A mistake in the house file is explained on the screen.

@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 import time
+import zipfile
 
 import pytest
 
@@ -237,6 +238,30 @@ def test_text_from_the_house_file_is_never_code(run, own_house):
         await page.locator(".side h2", has_text=bad).wait_for()
         assert await page.locator("home-3d-dashboard-panel img").count() == 0
         assert await page.title() != "broken"
+
+    run(test)
+
+
+def test_import_a_house(run, own_house, tmp_path):
+    house = {
+        "version": 1,
+        "floors": [{"id": "ground", "name": "Ground floor", "elevation": 0}],
+        "rooms": [{"id": "one", "name": "Imported room", "floor": "ground", "points": [[0, 0], [4, 0], [4, 4]]}],
+    }
+    good, bad = tmp_path / "house.zip", tmp_path / "bad.zip"
+    with zipfile.ZipFile(good, "w") as archive:
+        archive.writestr("home_3d_dashboard/house.json", json.dumps(house))
+    with zipfile.ZipFile(bad, "w") as archive:
+        archive.writestr("readme.txt", "x")
+
+    async def test(page):
+        chooser = page.locator("input[type=file]")
+        await chooser.set_input_files(bad)
+        await page.get_by_role("alert").get_by_text("The zip has no house.json.").wait_for()
+        await chooser.set_input_files(good)
+        await page.locator(".side h2", has_text="Imported room").wait_for()
+        assert await page.get_by_role("alert").count() == 0
+        await page.get_by_text("Import a house").wait_for()
 
     run(test)
 
