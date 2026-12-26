@@ -47,7 +47,7 @@ class Server:
             await self._prepare()
         except BaseException:
             self.stop()
-            print((self.folder / "output.txt").read_text()[-4000:])
+            print((self.folder / "output.txt").read_text()[:20000])  # the first error is what matters
             raise
 
     def stop(self) -> None:
@@ -86,7 +86,7 @@ class Server:
                 made = await ws.call("config/auth/create", name="Test User", group_ids=["system-users"], local_only=False)
                 await ws.call("config/auth_provider/homeassistant/create", user_id=made["user"]["id"], username="user", password="example-user")
                 wanted = {entity for entities in AREAS.values() for entity in entities}
-                for _ in range(300):  # the first start also installs packages, which takes minutes
+                for _ in range(120):  # the demo devices are added while it starts
                     known = {e["entity_id"]: e["device_id"] for e in await ws.call("config/entity_registry/list")}
                     if wanted <= known.keys():
                         break

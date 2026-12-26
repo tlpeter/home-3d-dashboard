@@ -1,4 +1,5 @@
 homeassistant==2026.12.3
+mutagen
 numpy
 playwright
 pytest
