@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard with a 3D model of your home, and a **Staff page** where the admin decides who can see and control what.
 
-> **Status: beta (0.1.0-beta.4).** The 3D house, the control of rooms and the Staff page work. The Staff page was only tried on a test server, with demo devices and a simulated phone app. Try it with a test person first (see [Try the Staff page](#try-the-staff-page)).
+> **Status: beta (0.1.0-beta.5).** The 3D house, the control of rooms and the Staff page work. The Staff page was only tried on a test server, with demo devices and a simulated phone app. Try it with a test person first (see [Try the Staff page](#try-the-staff-page)).
 
 ## What works now
 
@@ -114,7 +114,7 @@ Your house file, photos and camera positions stay in your own Home Assistant and
 | 1 | Clickable design | Done |
 | 2 | Base: integration, panel and 3D house | Done, in beta |
 | 3 | Staff page | In beta, not yet tried with a real phone |
-| 4 | Other pages | Climate, Cameras, Music and Outside in beta; Energy on the test version |
+| 4 | Other pages | In beta |
 | 5 | Finishing: speed on a tablet, phone layout, documentation | Open |
 
 ## Branches

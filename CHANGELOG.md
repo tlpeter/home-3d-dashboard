@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-beta.5-dev
+## 0.1.0-beta.5
 
 - **Energy** page: use and cost of this moment, the price per hour, today and this month, the biggest users and the car charger. It uses the energy settings of Home Assistant and leaves out what you do not have.
 - **Usage** in the 3D house: colour the rooms by the power they use now.
