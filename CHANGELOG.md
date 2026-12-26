@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-beta.4-dev
+## 0.1.0-beta.4
 
 - **Lights in the 3D house**: every light is a point in its room. It shines when the light is on, in its own colour. Tap it to switch it.
 - **Move lights** (admins only): drag a light to its place in its room, or use the arrow keys. The place is saved right away for everyone. With undo, and back to the automatic place.
