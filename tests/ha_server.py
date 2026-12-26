@@ -102,6 +102,14 @@ class Server:
                             await ws.call("config/device_registry/update", device_id=device, area_id=area_id)
                         else:
                             await ws.call("config/entity_registry/update", entity_id=entity, area_id=area_id)
+            # The very first start installs packages. Until that is done Home Assistant shows no page.
+            for _ in range(300):
+                async with http.get(f"{self.url}/api/config", headers=self.header("admin")) as answer:
+                    if (await answer.json())["state"] == "RUNNING":
+                        break
+                await asyncio.sleep(1)
+            else:
+                raise RuntimeError("Home Assistant does not finish starting")
             async with http.post(f"{self.url}/auth/login_flow", json={"client_id": client, "handler": ["homeassistant", None], "redirect_uri": client}) as answer:
                 flow = (await answer.json())["flow_id"]
             async with http.post(f"{self.url}/auth/login_flow/{flow}", json={"client_id": client, "username": "user", "password": "example-user"}) as answer:

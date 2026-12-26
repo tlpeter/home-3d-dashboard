@@ -10,6 +10,10 @@ import pytest
 from ha_server import Server
 
 playwright = pytest.importorskip("playwright.async_api")
+ON_SCREEN = """() => {
+  const read = n => n.nodeType === 3 ? n.data.trim() : ["STYLE", "SCRIPT"].includes(n.nodeName) ? "" : [...(n.shadowRoot || n).childNodes].map(read).filter(Boolean).join(" | ");
+  return `${location.pathname}: ${read(document.body)}`.slice(0, 3000);
+}"""
 ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
 
 
@@ -42,6 +46,10 @@ def run(server, loop):
             await page.goto(f"{server.url}/home-3d-dashboard")
             try:
                 await test(page)
+            except BaseException:
+                # Tell what was on the screen, so a failure on GitHub can be understood.
+                print("ON SCREEN:", await page.evaluate(ON_SCREEN))
+                raise
             finally:
                 await browser.close()
 
