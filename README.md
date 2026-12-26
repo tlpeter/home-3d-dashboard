@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard with a 3D model of your home, and a **Staff page** where the admin decides who can see and control what.
 
-> **Status: first test version (0.1.0-dev), for admins only.** The 3D house and the control of rooms work. The Staff page does not exist yet: giving other people access is not possible and not proven (see [Roadmap](#roadmap)).
+> **Status: first beta (0.1.0-beta.1), for admins only.** The 3D house and the control of rooms work. The Staff page does not exist yet: giving other people access is not possible and not proven (see [Roadmap](#roadmap)).
 
 ## What works now
 
@@ -83,9 +83,9 @@ Your house file, photos and camera positions stay in your own Home Assistant and
 | --- | --- | --- |
 | 0 | Proof of the permissions: one test user, one lamp, after a backup | Next, needed before phase 3 |
 | 1 | Clickable design | Done |
-| 2 | Base: integration, panel and 3D house | On `dev`, to be tried at home |
+| 2 | Base: integration, panel and 3D house | In 0.1.0-beta.1, to be tried at home |
 | 3 | Staff page | Open |
-| 4 | Other pages | Climate, Cameras, Music and Outside on `dev`; Energy is open |
+| 4 | Other pages | Climate, Cameras, Music and Outside in 0.1.0-beta.1; Energy is open |
 | 5 | Finishing: speed on a tablet, phone layout, documentation | Open |
 
 If phase 0 fails, the approach to permissions changes before the Staff page is built. Until then the dashboard stays for admins only.

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-dev
+## 0.1.0-beta.1
 
 First version that can be installed. Only admins can open it.
 
