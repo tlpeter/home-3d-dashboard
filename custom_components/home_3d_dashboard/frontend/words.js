@@ -19,6 +19,8 @@ const nl = {
   "No devices here yet": "Hier zijn nog geen apparaten", "Give this room an area in the house file.": "Geef deze kamer een gebied in het huisbestand.",
   "Add devices to the area “{name}” in Home Assistant, or choose another area for this room in the house file.": "Voeg in Home Assistant apparaten toe aan het gebied “{name}”, of kies in het huisbestand een ander gebied voor deze kamer.",
   "There is nothing here yet.": "Hier is nog niets.",
+  "Full screen": "Volledig scherm",
+  "Leave full screen": "Volledig scherm sluiten",
   "Energy": "Energie",
   "Usage": "Verbruik",
   "Electricity": "Stroom",

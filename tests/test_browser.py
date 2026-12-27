@@ -557,6 +557,60 @@ def test_after_an_update_no_old_files_are_used(loop, tmp_path):
             server.stop()
 
 
+FULL = "Boolean(document.fullscreenElement)"
+STAGE = """() => { const find = root => { for (const e of root.querySelectorAll('*')) { if (e.localName === 'home-3d-dashboard-panel') return e; const f = e.shadowRoot && find(e.shadowRoot); if (f) return f; } }; return find(document).getBoundingClientRect().width; }"""
+
+
+@pytest.mark.parametrize("who", ["admin", "user"])
+def test_full_screen(run, give, who):
+    if who == "user":
+        give[1](ACCESS)
+
+    async def test(page):
+        await page.locator(".side h2").wait_for()
+        before = await page.evaluate(STAGE)
+        assert before < 1280  # the menu of Home Assistant is next to it
+        await page.get_by_role("button", name="Full screen", exact=True).click()
+        await page.get_by_role("button", name="Leave full screen").wait_for()
+        await page.wait_for_function(FULL)
+        await page.wait_for_timeout(600)
+        assert await page.evaluate(STAGE) == await page.evaluate("innerWidth")
+        # A new start remembers it. The browser fills the screen after the first tap.
+        await page.reload()
+        await page.get_by_role("button", name="Leave full screen").wait_for()
+        await page.wait_for_timeout(600)
+        assert await page.evaluate(STAGE) == await page.evaluate("innerWidth")
+        await page.locator("nav button", has_text="Rooms").click()
+        await page.wait_for_function(FULL)
+        # The Escape key of the browser, and our own button, both end everything.
+        await page.evaluate("document.exitFullscreen()")
+        await page.get_by_role("button", name="Full screen", exact=True).click()
+        await page.wait_for_function(FULL)
+        await page.get_by_role("button", name="Leave full screen").click()
+        await page.wait_for_function(f"!{FULL}")
+        await page.wait_for_timeout(600)
+        assert await page.evaluate(STAGE) == before
+        await page.reload()
+        await page.get_by_role("button", name="Full screen", exact=True).wait_for()
+
+    run(test, who)
+
+
+def test_full_screen_without_help_of_the_browser(run):
+    """Such as on an iPhone. Then only the menu of Home Assistant is hidden, and it comes back on another page."""
+
+    async def test(page):
+        await page.add_init_script("Object.defineProperty(document, 'fullscreenEnabled', { get: () => false })")
+        await page.reload()
+        await page.get_by_role("button", name="Full screen", exact=True).click()
+        await page.wait_for_timeout(600)
+        assert await page.evaluate(STAGE) == 1280
+        await page.evaluate("history.pushState(null, '', '/profile/general'); dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }))")
+        await page.get_by_text("3D dashboard", exact=False).first.wait_for()  # the menu is back
+
+    run(test)
+
+
 def test_camera_picture_and_missing_photo(run, own_house):
     own_house.write_text(json.dumps({
         "version": 1,

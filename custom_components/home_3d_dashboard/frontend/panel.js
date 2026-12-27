@@ -9,6 +9,7 @@ import { canDim, choosable, isEntrance, isKnown, keepIn, lightPlaces, roomLook, 
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const icon = {
   house: "M12 3 2 11.5h3V21h5v-6h4v6h5v-9.5h3z", rooms: "M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z", menu: "M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z",
+  full: "M5 5h5v2H7v3H5zm9 0h5v5h-2V7h-3zm3 9h2v5h-5v-2h3zm-7 3v2H5v-5h2v3z", small: "M14 14h5v2h-3v3h-2zm-9 0h5v5H8v-3H5zm3-9h2v5H5V8h3zm11 3v2h-5V5h2v3z",
   camera: "M4 6h11v4l5-3v10l-5-3v4H4z", cameras: "M4 6h11v4l5-3v10l-5-3v4H4z", climate: "M10 14.5V5a2 2 0 1 1 4 0v9.5a4.5 4.5 0 1 1-4 0z", music: "M9 4l11-2v13.5a3 3 0 1 1-2-2.8V6.5l-7 1.3v10.7a3 3 0 1 1-2-2.8z", outside: "M12 2l6 8h-3l4 6h-6v6h-2v-6H5l4-6H6z",
   energy: "M13 2 4 14h6l-1 8 9-12h-6z",
   staff: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4 0-8 2-8 5v3h16v-3c0-3-4-5-8-5zm8-2a3.500 3.500 0 1 0-1.600-6.600 6 6 0 0 1 0 6.200A3.500 3.500 0 0 0 17 11zm1 2.100c1.400 1.200 2 2.900 2 4.900v3h4v-3c0-2.700-3-4.500-6-4.900z",
@@ -23,6 +24,8 @@ const OUTSIDE = "outside";
 /* Pages that show one kind of device of every room. */
 const KINDS = { climate: ["climate"], cameras: ["camera"], music: ["media_player"] };
 const PAGES = { house: "House", rooms: "Rooms", climate: "Climate", cameras: "Cameras", music: "Music", outside: "Outside", energy: "Energy" };
+
+const FULL = "home_3d_dashboard_full"; // the choice of this device
 
 class Home3DDashboardPanel extends HTMLElement {
   static PAGES = PAGES;
@@ -46,8 +49,9 @@ class Home3DDashboardPanel extends HTMLElement {
       if (e.target.type === "range") this.slide(e.target); });
   }
 
-  connectedCallback() { if (this._hass && !this.data) this.load(); else if (this.data) this.render(); }
-  disconnectedCallback() { this.drop(); this.forgetPhoto(); this.listening?.removeEventListener("ready", this.again); this.listening = null; }
+  connectedCallback() {
+    this.startFull(); if (this._hass && !this.data) this.load(); else if (this.data) this.render(); }
+  disconnectedCallback() { this.stopFull(); this.drop(); this.forgetPhoto(); this.listening?.removeEventListener("ready", this.again); this.listening = null; }
 
   /* When the admin changes the access, Home Assistant makes a new connection. Then the house can be another one. */
   again = () => { if (!this.data?.me.admin && !this.data?.me.preview) this.load(true); };
@@ -64,6 +68,44 @@ class Home3DDashboardPanel extends HTMLElement {
   }
   get hass() { return this._hass; }
   set narrow(v) { this._narrow = v; this.shadowRoot.querySelector(".app")?.classList.toggle("narrow", !!v); }
+
+  /* --- full screen --- */
+  /* Two things: Home Assistant hides its menu, and the browser hides its bars.
+     Not every device can do the second. This device remembers the choice. */
+  startFull() {
+    try { this.full = localStorage.getItem(FULL) === "1"; } catch { this.full = false; }
+    this.leaving = () => { if (!document.fullscreenElement && this.browserFull) this.setFull(false); this.browserFull = Boolean(document.fullscreenElement); };
+    document.addEventListener("fullscreenchange", this.leaving);
+    if (this.full) this.hideMenu(true);
+  }
+
+  /* On another page of Home Assistant everything is normal again. */
+  stopFull() {
+    document.removeEventListener("fullscreenchange", this.leaving);
+    this.hideMenu(false);
+    if (this.browserFull && !document.hidden) document.exitFullscreen?.().catch(() => {});
+    this.browserFull = false;
+  }
+
+  hideMenu(hide) {
+    if (Boolean(this.menuHidden) === hide || (hide && this._hass?.kioskMode)) return; // somebody else hid it already
+    this.menuHidden = hide; window.dispatchEvent(new CustomEvent("hass-kiosk-mode", { detail: { enable: hide } }));
+  }
+
+  /* A browser only allows this right after a tap. */
+  fillScreen() { if (document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {}); }
+
+  setFull(on) {
+    this.full = on;
+    try { if (on) localStorage.setItem(FULL, "1"); else localStorage.removeItem(FULL); } catch { /* then it is not remembered */ }
+    this.hideMenu(on);
+    if (on) this.fillScreen(); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    this.shadowRoot.querySelector(".app")?.classList.toggle("full", on);
+    const b = this.shadowRoot.querySelector("[data-do=full]"); if (b) b.outerHTML = this.fullButton();
+    this.shadowRoot.querySelector("[data-do=full]")?.focus({ preventScroll: true });
+  }
+
+  fullButton() { const text = this.t(this.full ? "Leave full screen" : "Full screen"); return `<button class="round" data-do="full" aria-label="${text}" title="${text}">${svg(this.full ? "small" : "full")}</button>`; }
 
   get me() { return this.data.me; }
   /* May this person control it? Home Assistant checks this again. */
@@ -109,7 +151,7 @@ class Home3DDashboardPanel extends HTMLElement {
   message(title, text = "", again = false, own = false) {
     this.drop();
     this.shadowRoot.innerHTML = `<style>${css}</style><div class="card message" role="status"><h2>${esc(title)}</h2>${text ? `<p class="soft">${esc(text)}</p>` : ""}
-      ${again ? `<div><button class="pill main" data-do="load">${this.t("Try again")}</button> ${own ? this.importButton("pill") : ""}</div>` : ""}</div>`;
+      ${again ? `<div><button class="pill main" data-do="load">${this.t("Try again")}</button> ${own ? this.importButton("pill") : ""}</div>` : ""}${this.full ? `<div>${this.fullButton()}</div>` : ""}</div>`;
   }
 
   /* One button for a zip or a house file. */
@@ -133,10 +175,10 @@ class Home3DDashboardPanel extends HTMLElement {
     this.edit = this.moving = this.energy.pick = null; this.drop(); this.seen = {};
     const { t } = this, { house, source, me } = this.data, pages = this.pages(), tab = (id, text) => `<button data-do="page" data-id="${id}" ${this.page === id ? 'aria-current="page"' : ""}>${svg(id)}${t(text)}</button>`;
     const floors = [["all", t("All")], ...(house.rooms.some(r => r.floor === OUTSIDE) ? [[OUTSIDE, t("Outside")]] : []), ...house.floors.map(f => [f.id, f.name])];
-    this.shadowRoot.innerHTML = `<style>${css}</style><div class="app ${this._narrow ? "narrow" : ""}">
+    this.shadowRoot.innerHTML = `<style>${css}</style><div class="app ${this._narrow ? "narrow" : ""} ${this.full ? "full" : ""}">
       <nav aria-label="${t("Pages")}">${Object.entries(pages).map(([id, text]) => tab(id, text)).join("")}</nav>
       <main><header><div class="row"><button class="round menu" data-do="menu" aria-label="${t("Open the Home Assistant menu")}">${svg("menu")}</button><div><p class="soft date">${esc(this.today())}</p><h1>${this.page ? t(pages[this.page]) : ""}</h1></div></div>
-        ${this.page === "house" ? `<div class="chips" role="group" aria-label="${t("Floor")}">${floors.map(([id, text]) => `<button class="chip" data-do="floor" data-id="${esc(id)}" aria-pressed="${this.floor === id}">${esc(text)}</button>`).join("")}</div>` : ""}</header>
+        ${this.page === "house" ? `<div class="chips" role="group" aria-label="${t("Floor")}">${floors.map(([id, text]) => `<button class="chip" data-do="floor" data-id="${esc(id)}" aria-pressed="${this.floor === id}">${esc(text)}</button>`).join("")}</div>` : ""}${this.fullButton()}</header>
         ${me.preview ? `<div class="note row"><span>${t("You see the dashboard as {name}. The buttons do nothing now.", { name: esc(me.name) })}</span><button class="pill main" data-do="stop-preview">${t("Stop")}</button></div>` : ""}
         ${this.page ? "" : `<p class="soft">${t("Nothing is open for you yet. Ask your admin.")}</p>`}
         ${this.problem ? `<p class="note bad" role="alert">${esc(this.problem)}</p>` : ""}
@@ -562,10 +604,13 @@ class Home3DDashboardPanel extends HTMLElement {
   }
 
   click(e) {
+    // After a new start only the menu is hidden. The first tap fills the screen again.
+    if (this.full && !e.target.closest("[data-do=full]")) this.fillScreen();
     const b = e.target.closest("[data-do]"); if (!b || b.disabled) return;
     const { id, ids, action, value } = b.dataset;
     switch (b.dataset.do) {
       case "load": this.load(); break;
+      case "full": this.setFull(!this.full); break;
       case "menu": this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })); break;
       case "page": this.page = id; this.alone = null; this.render(); break;
       case "staff": this.staff.click(b.dataset); break;

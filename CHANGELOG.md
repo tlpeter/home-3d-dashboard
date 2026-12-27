@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-beta.8-dev
+
+- **Full screen**: a button at the top right hides the menu of Home Assistant and the bars of the browser. This device remembers it. The same button, or the Escape key, brings everything back.
+
 ## 0.1.0-beta.7
 
 - The 3D house shows no lights until the admin chooses them. Open **Lights in 3D** below the house, tick the lights that you want to see, and drag them to their place. Lights that you moved before stay.

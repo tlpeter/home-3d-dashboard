@@ -13,6 +13,7 @@ A Home Assistant dashboard with a 3D model of your home, and a **Staff page** wh
 - **Usage** in the 3D house: a button that colours every room by the power it uses now, from green to red. It only knows devices that are measured and are in a room.
 - **Climate, Cameras, Music and Outside**: pages with one kind of device, or everything outside.
 - **Staff page**: give other people access per page, room and device. Nobody is restricted until you do that.
+- **Full screen**: a button at the top right hides the menu of Home Assistant and the bars of the browser. Each device remembers its own choice. After a new start, the browser needs one tap before it fills the screen again. A device that does not allow this, such as an iPhone, only hides the menu.
 - **English and Dutch**, in the language of Home Assistant.
 - **Choose devices**: add or remove devices in a room, from the dashboard itself. This does not change the areas in Home Assistant.
 - **Control**: lights, climate, blinds, music, fans, valves and switches. Garage doors, gates, doors, locks, and water and gas valves are only shown.

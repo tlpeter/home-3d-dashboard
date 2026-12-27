@@ -13,7 +13,7 @@ nav { display: flex; flex-direction: column; gap: 6px; padding: 16px 10px; overf
 nav button { flex: none; min-height: 62px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; font-weight: 500; color: var(--soft); }
 nav button[aria-current] { background: #fff; color: #111; }
 main { min-width: 0; height: 100%; display: flex; flex-direction: column; gap: 16px; padding: 20px 24px 20px 8px; overflow: auto; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } header > .row { margin-right: auto; } .full .menu { display: none; }
 h1 { font-size: 32px; line-height: 1.1; letter-spacing: -.02em; }
 h2 { font-size: 24px; line-height: 1.15; } h3 { font-size: 17px; font-weight: 500; }
 .soft { color: var(--soft); } .small { font-size: 13px; }
@@ -96,13 +96,14 @@ label.pill { display: inline-flex; align-items: center; cursor: pointer; flex: n
 .savebar { position: sticky; bottom: -12px; background: #2b2d34; box-shadow: 0 -8px 24px rgba(0,0,0,.5); }
 .back { display: none; }
 .menu { display: none; }
-.narrow .menu { display: grid; }
+.narrow:not(.full) .menu { display: grid; }
 .narrow header > .row { justify-content: flex-start; }
 @container (max-width: 1040px) { .house { grid-template-columns: minmax(0, 1fr) 300px; } }
 @container (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   nav { grid-row: 2; flex-direction: row; gap: 2px; justify-content: safe center; overflow-x: auto; padding: 8px 6px; border-top: 1px solid var(--card2); }
   nav button { min-height: 52px; min-width: 43px; padding: 0; flex: 1; max-width: 96px; font-size: 11px; border-radius: 18px; }
+  header { flex-wrap: wrap; } header .chips { order: 3; flex: 1 0 calc(100% + 28px); max-width: calc(100% + 28px); } .full .stage { height: 56vh; }
   main { padding: 14px 14px 20px; } h1 { font-size: 26px; }
   .house { display: flex; flex-direction: column; flex: none; } .stage { height: 46vh; min-height: 280px; flex: none; } .side { overflow: visible; }
   .chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; margin: 0 -14px; padding: 2px 14px; } .chip { flex: none; }
