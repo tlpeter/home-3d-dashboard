@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-beta.8-dev
+## 0.1.0-beta.8
 
 - **Full screen**: a button at the top right hides the menu of Home Assistant and the bars of the browser. This device remembers it. The same button, or the Escape key, brings everything back.
 
