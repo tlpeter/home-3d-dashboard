@@ -13,6 +13,7 @@ A Home Assistant dashboard with a 3D model of your home, and a **Staff page** wh
 - **Usage** in the 3D house: a button that colours every room by the power it uses now, from green to red. It only knows devices that are measured and are in a room.
 - **Climate, Cameras, Music and Outside**: pages with one kind of device, or everything outside.
 - **Staff page**: give other people access per page, room and device. Nobody is restricted until you do that.
+- **Walk** through the house at eye height. Tap a room and you walk there through the doors, drag to look around, tap the floor or use the arrow keys (or W, A, S, D). The devices of the room you are in are next to the picture, and the lights that you chose hang on the ceiling. A room that is closed for a person has a closed door. Floors lower than 2.1 metres, such as under a sloping roof, are only in the view from above for now.
 - **Full screen**: a button at the top right hides the menu of Home Assistant and the bars of the browser. Each device remembers its own choice. After a new start, the browser needs one tap before it fills the screen again. A device that does not allow this, such as an iPhone, only hides the menu.
 - **English and Dutch**, in the language of Home Assistant.
 - **Choose devices**: add or remove devices in a room, from the dashboard itself. This does not change the areas in Home Assistant.
@@ -117,6 +118,12 @@ Your house file, photos and camera positions stay in your own Home Assistant and
 | 3 | Staff page | In beta, not yet tried with a real phone |
 | 4 | Other pages | In beta |
 | 5 | Finishing: speed on a tablet, phone layout, documentation | Open |
+
+## Wishlist
+
+- Place other devices in the rooms, such as a thermostat on the wall and a blind on its window.
+- Walk on floors under a sloping roof.
+- Nicer furniture.
 
 ## Branches
 

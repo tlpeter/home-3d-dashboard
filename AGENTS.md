@@ -16,7 +16,7 @@ The roadmap is in `README.md`. The code is in `custom_components/home_3d_dashboa
 - `access.py`: works out what somebody may do. It does not use Home Assistant.
 - `permissions.py` and `gate.py`: enforce it. Only here is internal code of Home Assistant used.
 - `view.py`: sends the photo of the ground, and receives an imported house from an admin. `upload.py` checks and saves the import.
-- `frontend/panel.js` and `panel.css.js`: the panel. `staff.js`: the Staff page. `energy.js`: the Energy page. `house3d.js`: the 3D house. `model.js`: calculations without a screen. `words.js`: the Dutch texts.
+- `frontend/panel.js` and `panel.css.js`: the panel. `staff.js`: the Staff page. `energy.js`: the Energy page. `house3d.js`: the 3D house. `walk.js`: walking through it, and the inside of the rooms. `route.js`: the way through the doors, without a screen. `model.js`: calculations without a screen. `words.js`: the Dutch texts.
 - `frontend/three.js`: made by `npm run build:three`, never edit it by hand. Add new parts of three.js in `tools/three-entry.js`.
 - `example_house.json`: the made-up house. The house file is explained in `HOUSE_FILE.md`.
 

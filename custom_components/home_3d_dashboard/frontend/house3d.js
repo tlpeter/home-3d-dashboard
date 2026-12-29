@@ -1,5 +1,6 @@
 /* The 3D house. It is drawn from a house file and only when something changes. */
 import * as T from "./three.js";
+import { Walk } from "./walk.js";
 import { CUT, blockHasFloor, centre, inside, onBlock, toBlock, useHue, walls } from "./model.js";
 
 const WARM = new T.Color(1, 0.62, 0.3), PI = Math.PI;
@@ -117,12 +118,12 @@ export class House3D {
   }
 
   makeLight() {
-    this.scene.add(new T.HemisphereLight(0xa9bbe0, 0x5a4a3a, 2.5));
+    this.sky = new T.HemisphereLight(0xa9bbe0, 0x5a4a3a, 2.5); this.scene.add(this.sky);
     const sun = new T.DirectionalLight(0xffcfa3, 3.1), c = this.bounds();
     sun.position.set(c.x - 24, 30, c.z + 22); sun.target.position.set(c.x, 0, c.z);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
     const r = c.radius + 8; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 130 });
-    this.scene.add(sun, sun.target);
+    this.scene.add(sun, sun.target); this.sun = sun;
     const fill = new T.DirectionalLight(0x8fa6d0, 1.6); fill.position.set(c.x + 12, 8, c.z - 10); this.scene.add(fill);
   }
 
@@ -288,17 +289,31 @@ export class House3D {
 
   makeFloor(floor) {
     const g = new T.Group(); this.scene.add(g); this.floors[floor.id] = g;
-    const rooms = this.house.rooms.filter(r => r.floor === floor.id), y0 = floor.elevation, cut = Math.min(CUT, floor.height);
+    const rooms = this.house.rooms.filter(r => r.floor === floor.id), y0 = floor.elevation, cut = this.cut(floor);
     for (const room of rooms) {
       const shape = new T.Shape(room.points.map(([x, y]) => new T.Vector2(x, -y)));
       const o = new T.Mesh(new T.ShapeGeometry(shape), room.locked ? this.roomMaterial(room.id, "floor", "#2c2e34") : this.roomMaterial(room.id, "floor", "#ffffff", this.flooring[room.flooring]));
       o.rotation.x = -PI / 2; o.position.y = y0 + 0.02; o.receiveShadow = true; o.userData.room = room.id; g.add(o); if (!room.locked) this.pickable.push(o);
     }
-    const own = this.house.blocks.find(b => !b.background), outsideWall = this.surface(own?.material || "brick", own?.walls || "#8a5341");
+    this.makeWalls(g, floor, 0, cut);
+    // The doors and windows of the outside. While you walk, the inside has its own.
+    const openings = new T.Group(); g.add(openings); g.userData.openings = openings;
+    for (const w of walls(this.house, floor.id)) if (w.outside) for (const o of w.openings) {
+      const high = Math.min(o.sill + o.height, cut) - o.sill;
+      if (high > 0.15) this.opening(openings, o, o.x - w.nx * 0.14, y0 + o.sill, o.y - w.ny * 0.14, Math.atan2(-w.nx, -w.ny), high, w.room);
+    }
+    this.house.furniture.filter(f => f.floor === floor.id).forEach(f => this.furnish(g, f, y0 + 0.03, rooms.find(r => inside(r.points, f.x, f.y))));
+  }
+
+  cut(floor) { return Math.min(CUT, floor.height); }
+
+  /* The walls of a floor, from this height to that height. */
+  makeWalls(g, floor, bottom, top) {
+    const rooms = this.house.rooms.filter(r => r.floor === floor.id), y0 = floor.elevation, own = this.house.blocks.find(b => !b.background), outsideWall = this.surface(own?.material || "brick", own?.walls || "#8a5341");
     for (const w of walls(this.house, floor.id)) {
       const turn = -Math.atan2(w.dy, w.dx), inner = this.roomMaterial(w.room, "wall", "#dedad3");
-      const part = (from, to, low, high) => {
-        if (to - from < 0.01 || high - low < 0.01) return;
+      const part = (from, to, a, b) => {
+        const low = Math.max(a, bottom), high = Math.min(b, top); if (to - from < 0.01 || high - low < 0.01) return;
         const mid = (from + to) / 2, put = (material, thick, shift) => {
           const o = this.box(g, material, to - from + (shift < 0 ? 0.02 : 0), high - low, thick, w.x + w.dx * mid + w.nx * shift, y0 + (low + high) / 2, w.y + w.dy * mid + w.ny * shift);
           o.rotation.y = turn;
@@ -308,19 +323,16 @@ export class House3D {
       };
       let at = 0;
       for (const o of w.openings) {
-        part(at, o.from, 0, cut);
-        if (o.type === "window") part(o.from, o.to, 0, Math.min(o.sill, cut));
-        const high = Math.min(o.sill + o.height, cut) - o.sill;
-        if (w.outside && high > 0.15) this.opening(g, o, o.x - w.nx * 0.14, y0 + o.sill, o.y - w.ny * 0.14, Math.atan2(-w.nx, -w.ny), high, w.room);
+        part(at, o.from, 0, top); part(o.from, o.to, 0, o.sill);
+        part(o.from, o.to, o.sill + o.height, top);
         at = Math.max(at, o.to);
       }
-      part(at, w.length, 0, cut);
+      part(at, w.length, 0, top);
     }
     for (const p of this.house.partitions.filter(p => p.floor === floor.id)) for (let i = 1; i < p.points.length; i++) {
       const [ax, ay] = p.points[i - 1], [bx, by] = p.points[i], room = rooms.find(r => inside(r.points, (ax + bx) / 2, (ay + by) / 2));
-      this.box(g, room ? this.roomMaterial(room.id, "wall", "#dedad3") : this.m.white, Math.hypot(bx - ax, by - ay), cut, 0.08, (ax + bx) / 2, y0 + cut / 2, (ay + by) / 2).rotation.y = -Math.atan2(by - ay, bx - ax);
+      this.box(g, room ? this.roomMaterial(room.id, "wall", "#dedad3") : this.m.white, Math.hypot(bx - ax, by - ay), top - bottom, 0.08, (ax + bx) / 2, y0 + (bottom + top) / 2, (ay + by) / 2).rotation.y = -Math.atan2(by - ay, bx - ax);
     }
-    this.house.furniture.filter(f => f.floor === floor.id).forEach(f => this.furnish(g, f, y0 + 0.03, rooms.find(r => inside(r.points, f.x, f.y))));
   }
 
   furnish(parent, f, y0, room) {
@@ -404,6 +416,25 @@ export class House3D {
     o.material = this.made.photo || (this.made.photo = this.make("#cfcbd2", { map, roughness: 0.9 }));
   }
 
+  /* --- walking --- */
+  get walking() { return Boolean(this.tour?.on); }
+
+  /* Walk to a room, or start walking there. */
+  walkTo(room, now = false) {
+    if (!this.walking) {
+      this.tour ||= new Walk(this, id => this.on.enter(id)); this.tour.on = now = true; this.tour.room = null; this.walk = null; this.last = 0;
+      Object.assign(this.camera, { fov: 66, near: 0.08 }); this.camera.updateProjectionMatrix(); this.scene.background = new T.Color("#a9bdd3"); this.sun.shadow.bias = -0.0001; this.sky.intensity = 1.5; this.sky.groundColor.set("#a39382");
+    }
+    this.view.floor = this.house.rooms.find(r => r.id === room).floor; this.view.selected = room; this.view.camera = null;
+    this.tour.go(room, now); this.tour.setLights(this.lights); this.apply();
+  }
+
+  stopWalking() {
+    if (!this.walking) return;
+    this.tour.on = false; this.tour.hide(); this.scene.background = null; this.sun.shadow.bias = -0.0006; this.sky.intensity = 2.5; this.sky.groundColor.set(0x5a4a3a); Object.assign(this.camera, { fov: 30, near: 1 }); this.camera.updateProjectionMatrix();
+    this.now = this.goal(); this.apply();
+  }
+
   /* --- what is shown --- */
   set(view) { Object.assign(this.view, view); this.apply(); this.move(); }
 
@@ -425,8 +456,9 @@ export class House3D {
         o = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshBasicMaterial({ map: this.glowing, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
         o.rotation.x = -PI / 2; (f ? this.floors[f.id] : this.outside).add(o); this.shine.set(key(l), o);
       }
-      o.position.set(l.x, (f?.elevation || 0) + 0.08, l.y); o.visible = l.level > 0; o.userData.opacity = 0.25 + l.level * 0.5; o.material.opacity = this.use ? 0 : o.userData.opacity; o.material.color.set(l.color || "#ffffff");
+      o.position.set(l.x, (f?.elevation || 0) + 0.08, l.y); o.visible = l.level > 0; o.userData.opacity = 0.25 + l.level * 0.5; o.material.opacity = this.use || this.walking ? 0 : o.userData.opacity; o.material.color.set(l.color || "#ffffff");
     }
+    this.tour?.setLights(lights);
     this.ask();
   }
 
@@ -438,7 +470,7 @@ export class House3D {
 
   glow() {
     const { use } = this;
-    for (const o of this.shine.values()) if (o.parent) o.material.opacity = use ? 0 : o.userData.opacity ?? o.material.opacity;
+    for (const o of this.shine.values()) if (o.parent) o.material.opacity = use || this.walking ? 0 : o.userData.opacity ?? o.material.opacity;
     for (const [id, own] of Object.entries(this.rooms)) {
       if (use || this.tinted) for (const key in own) {
         const m = own[key]; m.userData.warm ??= m.emissive.clone(); m.userData.plain ??= m.color.clone(); m.color.copy(m.userData.plain);
@@ -453,7 +485,7 @@ export class House3D {
     for (const b of this.bulbs) b.o.visible = this.lit(b.room) > 0;
     for (const w of this.windows) {
       const { light = 0, open = 1 } = this.looks[w.room] || {}, closed = 1 - open;
-      w.glass.emissiveIntensity = light ? 0.4 + light : 0;
+      if (w.glass) w.glass.emissiveIntensity = light ? 0.4 + light : 0;
       if (!w.blind) continue;
       w.blind.visible = closed > 0.02; w.blind.scale.y = Math.max(0.02, closed); w.blind.position.y = w.height * (1 - closed / 2);
     }
@@ -463,7 +495,7 @@ export class House3D {
 
   apply() {
     const { floor, selected } = this.view, level = this.house.floors.findIndex(f => f.id === floor);
-    for (const [id, g] of Object.entries(this.floors)) g.visible = id === floor;
+    for (const [id, g] of Object.entries(this.floors)) { g.visible = id === floor; g.userData.openings.visible = !this.walking; }
     for (const { block, parts } of this.slices) {
       const cut = level >= 0 && this.house.floors.some((f, i) => i >= level && blockHasFloor(this.house, block, f.id));
       for (const p of parts) p.g.visible = !cut || (p.roof ? p.roof <= this.house.floors[level].elevation + 0.01 : p.level < level);
@@ -471,7 +503,7 @@ export class House3D {
     const room = this.house.rooms.find(r => r.id === selected), whole = floor === "all" || floor === "outside";
     this.strings.visible = whole;
     this.outline.children.forEach(o => o.geometry.dispose()); this.outline.clear();
-    this.outline.visible = Boolean(room?.points) && (floor === "all" || floor === room.floor);
+    this.outline.visible = Boolean(room?.points) && !this.walking && (floor === "all" || floor === room.floor);
     if (this.outline.visible) {
       const f = this.house.floors.find(q => q.id === room.floor), y = !f ? 0.1 : f.elevation + (whole ? 0.1 : Math.min(CUT, f.height) + 0.04), wide = f ? (whole ? 0.11 : 0.08) : 0.2;
       room.points.forEach((a, i) => {
@@ -496,7 +528,7 @@ export class House3D {
     return { x: b.x, y: f ? f.elevation : 1.5, z: b.z, yaw: this.yaw, pitch: f ? Math.max(this.pitch, 0.95) : this.pitch, far: (b.radius * (f ? 0.92 : 0.98) / Math.tan(fov) / narrow) * this.zoom };
   }
 
-  turn(degrees) { this.yaw += degrees * PI / 180; this.move(); }
+  turn(degrees) { if (this.walking) { this.tour.turn(degrees); return; } this.yaw += degrees * PI / 180; this.move(); }
 
   move() {
     if (this.calm.matches) { this.now = this.goal(); this.walk = null; }
@@ -515,6 +547,7 @@ export class House3D {
         if (spread) this.setZoom(this.zoom * spread / d); spread = d; return;
       }
       moved += Math.abs(dx) + Math.abs(dy); if (moved < 6) return;
+      if (this.walking) { this.tour.drag(dx, dy); return; }
       this.yaw -= dx * 0.006; this.pitch = Math.min(1.4, Math.max(0.25, this.pitch + dy * 0.004));
       this.walk = null; this.now = this.goal(); this.ask();
     };
@@ -525,11 +558,12 @@ export class House3D {
     for (const [name, f] of Object.entries(this.events)) this.canvas.addEventListener(name, f, { passive: false });
   }
 
-  setZoom(z) { this.zoom = Math.min(1.6, Math.max(0.45, z)); this.walk = null; this.now = this.goal(); this.ask(); }
+  setZoom(z) { if (this.walking) return; this.zoom = Math.min(1.6, Math.max(0.45, z)); this.walk = null; this.now = this.goal(); this.ask(); }
 
   tap(e) {
     const r = this.canvas.getBoundingClientRect(), ray = new T.Raycaster();
     ray.setFromCamera(new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera);
+    if (this.walking) { this.tour.tap(ray.ray.direction); return; }
     const seen = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
     const hit = ray.intersectObjects(this.pickable.filter(seen), false)[0]?.object.userData;
     if (hit?.room) this.on.pick(hit.room);
@@ -554,13 +588,17 @@ export class House3D {
       for (const key in to) this.now[key] = this.walk.from[key] + (to[key] - this.walk.from[key]) * e;
       if (k === 1) this.walk = null;
     }
-    const n = this.now, flat = Math.cos(n.pitch) * n.far;
-    this.camera.position.set(n.x + Math.sin(n.yaw) * flat, n.y + Math.sin(n.pitch) * n.far, n.z + Math.cos(n.yaw) * flat);
-    this.camera.lookAt(n.x, n.y, n.z); this.camera.updateMatrixWorld();
+    let busy = Boolean(this.walk);
+    if (this.walking) busy = this.tour.move(Math.min(0.1, this.last ? (start - this.last) / 1000 : 0.016));
+    else {
+      const n = this.now, flat = Math.cos(n.pitch) * n.far;
+      this.camera.position.set(n.x + Math.sin(n.yaw) * flat, n.y + Math.sin(n.pitch) * n.far, n.z + Math.cos(n.yaw) * flat);
+      this.camera.lookAt(n.x, n.y, n.z); this.camera.updateMatrixWorld();
+    }
     this.renderer.render(this.scene, this.camera);
     this.on.frame(this.places(), this.eyes(), this.spots());
     /* Draw with fewer pixels when moving is slow on this device. */
-    if (this.walk) {
+    if (busy) {
       if (this.last && start - this.last > 45) this.slow = (this.slow || 0) + 1;
       if (this.slow > 6 && this.ratio > 1) { this.ratio = 1; this.slow = 0; this.renderer.setPixelRatio(1); }
       this.last = start; this.ask();
@@ -569,6 +607,7 @@ export class House3D {
 
   /* Where the names go, in pixels. */
   places() {
+    if (this.walking) return [];
     const { floor } = this.view, w = this.canvas.clientWidth, h = this.canvas.clientHeight, v = new T.Vector3();
     return this.house.rooms.filter(r => !r.locked && (r.floor === floor || (floor === "all" && r.id === this.view.selected))).map(r => {
       const [x, y] = r.position || centre(r.points), f = this.house.floors.find(q => q.id === r.floor);
@@ -580,8 +619,8 @@ export class House3D {
   /* Where the lights go, in pixels. A closed house has only the lights outside. */
   spots() {
     const { floor } = this.view, w = this.canvas.clientWidth, h = this.canvas.clientHeight, v = new T.Vector3();
-    return this.lights.filter(l => l.floor === (floor === "all" ? "outside" : floor)).map(l => {
-      v.set(l.x, this.high(l), l.y).project(this.camera);
+    return this.lights.filter(l => l.floor === (floor === "all" ? "outside" : floor) && (!this.walking || this.tour.sees(l))).map(l => {
+      v.set(l.x, this.walking ? this.tour.high() : this.high(l), l.y).project(this.camera);
       return { ...l, x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, front: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 };
     });
   }

@@ -2,7 +2,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/model.test.js",
+    "test": "node --test tests/model.test.js tests/route.test.js",
     "build:three": "esbuild tools/three-entry.js --bundle --minify --format=esm --legal-comments=inline --outfile=custom_components/home_3d_dashboard/frontend/three.js"
   },
   "devDependencies": {

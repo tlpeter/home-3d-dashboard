@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-beta.9-dev
+
+- **Walk** through the house at eye height, with whole walls, a ceiling and a view through the windows. Tap a room in the bar to walk there, drag to look around, and tap the floor or use the arrow keys to walk.
+- The devices of the room where you are, are next to the picture. The lights that you chose for the 3D house hang on the ceiling; tap one to switch it.
+- Restricted people only walk in rooms that are open for them. Other doors are closed.
+- Not yet: floors under a sloping roof, and other devices than lights in the room itself.
+
 ## 0.1.0-beta.8
 
 - **Full screen**: a button at the top right hides the menu of Home Assistant and the bars of the browser. This device remembers it. The same button, or the Escape key, brings everything back.

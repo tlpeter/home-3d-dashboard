@@ -42,6 +42,9 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 .hours { display: flex; } .hours span { flex: 1; }
 table { width: 100%; border-collapse: collapse; } th { font-weight: 500; text-align: left; } thead th { color: var(--soft); font-size: 13px; } td, th { padding: 8px 6px 8px 0; vertical-align: top; } td, thead th { text-align: right; padding-right: 0; } tbody tr { border-top: 1px solid var(--line); }
 .use-line { display: flex; flex-direction: column; gap: 4px; } .meter { flex: 1; height: 6px; border-radius: 3px; background: var(--card2); overflow: hidden; } .meter span { display: block; height: 100%; border-radius: 3px; background: var(--hot); }
+.walk { position: absolute; left: 14px; top: 14px; display: flex; align-items: center; gap: 6px; z-index: 3; }
+.tour { display: none; position: absolute; left: 14px; right: 14px; bottom: 14px; gap: 6px; overflow-x: auto; padding: 6px; border-radius: 28px; background: rgba(14,15,17,.82); z-index: 3; } .tour .chip { flex: none; border-color: transparent; }
+.walking .tour { display: flex; justify-content: safe center; } .walking .turn { bottom: 84px; } .walking .usage { display: none; } .walking canvas { touch-action: none; }
 .usage { position: absolute; left: 14px; bottom: 14px; display: flex; align-items: center; gap: 6px; } .usage[aria-pressed=true] { background: #fff; color: #111; }
 .movebar .chips { flex: none; } .movebar .row > :first-child { min-height: 2.6em; display: block; overflow: hidden; } .movebar .name { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; } .movebar:empty { display: none; } button.link { text-decoration: underline; min-height: 32px; padding: 0; }
 .picture { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; background: #0b0c0e; display: grid; place-items: center; padding: 0; }

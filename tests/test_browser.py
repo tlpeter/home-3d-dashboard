@@ -557,6 +557,95 @@ def test_after_an_update_no_old_files_are_used(loop, tmp_path):
             server.stop()
 
 
+TOUR = """() => { const find = root => { for (const e of root.querySelectorAll('*')) { if (e.localName === 'home-3d-dashboard-panel') return e; const f = e.shadowRoot && find(e.shadowRoot); if (f) return f; } };
+  const { tour, waiting } = find(document).view3d; return { x: tour.x, y: tour.y, yaw: tour.yaw, room: tour.room, busy: Boolean(waiting) }; }"""
+
+
+async def still(page):
+    """Wait until you stand still."""
+    for _ in range(150):
+        await page.wait_for_timeout(200)
+        now = await page.evaluate(TOUR)
+        if not now["busy"]:
+            return now
+    raise AssertionError("still walking")
+
+
+def test_walk_through_the_house(run, state):
+    async def test(page):
+        await page.locator(".labels .label").first.wait_for()
+        await page.get_by_role("button", name="Walk", exact=True).click()
+        await page.locator(".tour .chip").first.wait_for()
+        here = await still(page)
+        assert here["room"] == "living"
+        # The devices of the room are next to it, and a light in the room can be tapped.
+        await page.locator(".side h2", has_text="Living room").wait_for()
+        light = page.locator(".light:visible").first
+        entity = await light.get_attribute("data-id")
+        before = []
+        await state(entity, lambda s: before.append(s["state"]) or True)
+        await light.click()
+        await state(entity, lambda s: s["state"] != before[0])
+        # Walk through the hall to the study.
+        await page.locator(".tour .chip", has_text="Study").click()
+        await page.locator(".side h2", has_text="Hall").wait_for()
+        await page.locator(".side h2", has_text="Study").wait_for()
+        there = await still(page)
+        assert there["room"] == "study"
+        assert await page.locator(".tour .chip[aria-pressed=true]").all_inner_texts() == ["Study"]
+        # Look around, the keys, and a tap on the floor.
+        x, y = await middle(page.locator("canvas"))
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        await page.mouse.move(x + 200, y, steps=5)
+        await page.mouse.up()
+        around = await still(page)
+        assert around["yaw"] > there["yaw"] + 0.5
+        assert (around["x"], around["y"]) == (there["x"], there["y"])
+        await page.locator("canvas").focus()
+        await page.keyboard.down("ArrowLeft")
+        await page.wait_for_timeout(400)
+        await page.keyboard.up("ArrowLeft")
+        assert (await still(page))["yaw"] > around["yaw"]
+        old = await still(page)
+        await page.mouse.click(x, y + 130)
+        new = await still(page)
+        assert (new["x"], new["y"]) != (old["x"], old["y"])
+        assert new["room"] == "study"
+        # Another floor, and back to the view from above.
+        await page.locator(".tour .chip", has_text="Bathroom").click()
+        assert (await still(page))["room"] == "bathroom"
+        await page.get_by_role("button", name="Back to the overview").click()
+        await page.locator(".labels .label", has_text="Bathroom").wait_for()
+        assert await page.locator(".tour .chip:visible").count() == 0
+
+    run(test)
+
+
+def test_walk_only_in_open_rooms(run, give):
+    give[1](ACCESS)
+
+    async def test(page):
+        await page.set_viewport_size({"width": 390, "height": 844})
+        await page.locator(".labels .label").first.wait_for()
+        await page.get_by_role("button", name="Walk", exact=True).click()
+        await page.locator(".tour .chip").first.wait_for()
+        assert await page.locator(".tour .chip").all_inner_texts() == ["Living room", "Garage", "Bedroom"]
+        here = await still(page)
+        # Walk ahead for a long time: the doors to closed rooms stop you.
+        await page.locator("canvas").focus()
+        for key in ("ArrowUp", "ArrowLeft", "ArrowUp"):
+            await page.keyboard.down(key)
+            await page.wait_for_timeout(2500)
+            await page.keyboard.up(key)
+        there = await still(page)
+        assert there["room"] == here["room"] == "living"
+        assert 0 < there["x"] < 6.5 and -8 < there["y"] < -3.2
+        assert await page.get_by_text("Kitchen").count() == 0
+
+    run(test, "user")
+
+
 FULL = "Boolean(document.fullscreenElement)"
 STAGE = """() => { const find = root => { for (const e of root.querySelectorAll('*')) { if (e.localName === 'home-3d-dashboard-panel') return e; const f = e.shadowRoot && find(e.shadowRoot); if (f) return f; } }; return find(document).getBoundingClientRect().width; }"""
 

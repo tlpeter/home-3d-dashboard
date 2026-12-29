@@ -29,7 +29,8 @@ A good start is a copy of the example: [example_house.json](custom_components/ho
 
 - Everything is in **metres**.
 - Think of a plan on paper with the street at the bottom. `x` goes to the right. `y` goes down, towards the street, so things behind the house have a smaller `y`.
-- `elevation` is the height of a floor above the ground.
+- `elevation` is the height of a floor above the ground. `height` is the height of its ceiling. You can walk on a floor of 2.1 metres or higher.
+- You walk from room to room through a `door` in the wall between them. Without a door there is no way, and the dashboard takes you to the room at once.
 
 ## Small example
 
