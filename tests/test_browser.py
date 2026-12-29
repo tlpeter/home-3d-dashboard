@@ -14,7 +14,7 @@ from ha_server import Server
 
 playwright = pytest.importorskip("playwright.async_api")
 ON_SCREEN = """() => {
-  const read = n => n.nodeType === 3 ? n.data.trim() : ["STYLE", "SCRIPT"].includes(n.nodeName) ? "" : [...(n.shadowRoot || n).childNodes].map(read).filter(Boolean).join(" | ");
+  const read = n => n.nodeType === 3 ? n.data.trim() : ["STYLE", "SCRIPT"].includes(n.nodeName) ? "" : [...(n.shadowRoot?.childNodes || []), ...n.childNodes].map(read).filter(Boolean).join(" | ");
   return `${location.pathname}: ${read(document.body)}`.slice(0, 3000);
 }"""
 ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
@@ -754,6 +754,20 @@ def test_choose_devices(run):
         await page.get_by_role("button", name="Back to standard").click()
         await page.get_by_role("switch", name="Bed Light").wait_for()
         assert await page.locator(".side .card", has_text="Orchard").count() == 0
+
+    run(test)
+
+
+def test_the_house_is_loaded_once(run):
+    """It was loaded twice at the start. A tap in between was lost."""
+
+    async def test(page):
+        asked = []
+        page.on("websocket", lambda ws: ws.on("framesent", lambda data: asked.append(data) if "home_3d_dashboard/house" in str(data) else None))
+        await page.reload()
+        await page.locator(".side h2").wait_for()
+        await page.wait_for_timeout(1000)
+        assert len(asked) == 1
 
     run(test)
 

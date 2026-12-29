@@ -68,7 +68,7 @@ class Home3DDashboardPanel extends HTMLElement {
     const first = !this._hass, language = hass.language || hass.locale?.language; this._hass = hass;
     if (language !== this.language) { this.language = language; this.t = translator(language); if (this.data) this.render(); }
     this.listen();
-    if (first) this.load(); else if (this.data) this.update();
+    if (first) { if (this.isConnected) this.load(); } else if (this.data) this.update(); // else connectedCallback loads it
   }
   get hass() { return this._hass; }
   set narrow(v) { this._narrow = v; this.shadowRoot.querySelector(".app")?.classList.toggle("narrow", !!v); }

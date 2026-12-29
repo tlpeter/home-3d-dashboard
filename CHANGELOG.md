@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-beta.10-dev
+
+- Repaired: the house was loaded twice when you opened the dashboard. A tap at that moment could be lost.
+
 ## 0.1.0-beta.9
 
 - **Walk** through the house at eye height, with whole walls, a ceiling and a view through the windows. Tap a room in the bar to walk there, drag to look around, and tap the floor or use the arrow keys to walk.
