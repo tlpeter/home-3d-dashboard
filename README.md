@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard with a 3D model of your home, and a **Staff page** where the admin decides who can see and control what.
 
-> **Status: beta (0.1.0-beta.8).** The 3D house, the control of rooms and the Staff page work. The Staff page was only tried on a test server, with demo devices and a simulated phone app. Try it with a test person first (see [Try the Staff page](#try-the-staff-page)).
+> **Status: beta (0.1.0-beta.9).** The 3D house, the control of rooms and the Staff page work. The Staff page was only tried on a test server, with demo devices and a simulated phone app. Try it with a test person first (see [Try the Staff page](#try-the-staff-page)).
 
 ## What works now
 

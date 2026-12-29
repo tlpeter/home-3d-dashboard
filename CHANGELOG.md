@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-beta.9-dev
+## 0.1.0-beta.9
 
 - **Walk** through the house at eye height, with whole walls, a ceiling and a view through the windows. Tap a room in the bar to walk there, drag to look around, and tap the floor or use the arrow keys to walk.
 - The devices of the room where you are, are next to the picture. The lights that you chose for the 3D house hang on the ceiling; tap one to switch it.
